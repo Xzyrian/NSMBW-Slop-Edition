@@ -6,6 +6,27 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (144) - Claude (instance 2): SMB3's camera shows SMB3's 240 lines
+
+User (two screenshots, the NES game and ours, same castle): "There is something off with the
+camera in SMB3 ... they're so similar in scale, im confused how they're so off from one another
+... the issue applies to all stages in SMB3".
+
+- The zoom lock (143, #13) held NSMBW's unzoomed screen: 224 units tall. SMB3's screen is 240
+  lines - 192 of level above its 48-line status bar - and the bar is drawn at 48/240 of the
+  screen, so the level got 179.2 units: 11.2 rows where SMB3 shows 12, everything ~7% bigger, the
+  top row cut. (SMW's screen is 224 lines: right there.)
+- `smb3_stage.c` smb3_stage_camera: the screen is SMB3_SCREEN_H = 240 units tall (1 unit a pixel),
+  as wide as the window's shape makes it (320 at 4:3), into dBgParameter_c +0x40/+0x44 and dBg_c's
+  zoom targets. The bar is 48 units, the level 192: its lowest scroll is the level's last row just
+  above the bar, as SMB3's Vert_Scroll $EF.
+- `smb3_map.inc` map_camera: the same - the map's whole 240-line picture (it was cropped 8 lines
+  top and bottom).
+- Checked: 1-1 (SMB3_STAGE_CAMLOG: screen 320 x 240; the dump: 12 rows of level, the ground's
+  last row just above the bar, as SMB3).
+
+---
+
 ## 2026-11-28 (143) - Claude (instance 2): GitHub issues #3, #7, #13, #23, #24, #25, #26 (and #4, #15, #16 found fixed)
 
 User: "look through issues on the GitHub and start fixing what you can". Claimed in TODO.md: #25,

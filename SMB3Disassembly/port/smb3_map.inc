@@ -469,6 +469,12 @@ static void map_camera(void) {
     uint32_t bp = R32(BG_PARAM_P), bg = R32(0x80429DD0u);
     if (!bp || !bg || !L.placed) return;
     float w = RF(bp + 64), h = RF(bp + 68); if (h < 100 || h > 1000) return;
+    {   float bw = RF(bp + 0x70), bh = RF(bp + 0x74);                   /* (the map's picture whole: SMB3's 240 lines, as in its levels - smb3_stage_camera) */
+        if (bw > 100 && bh > 100) {
+            h = SMB3_SCREEN_H; w = bw * h / bh;
+            W32(bp + 0x40, fbits(w)); W32(bp + 0x44, fbits(h));
+            for (uint32_t o = 0x8FE78; o < 0x8FE88; o += 8) { W32(bg + o, fbits(w)); W32(bg + o + 4, fbits(h)); }
+        } }
     float left = L.lx + 128 - w * 0.5f, top = -(L.ly + 120) + h * 0.5f;
     W32(bp + 0x38, fbits(left)); W32(bp + 0x60, fbits(left)); W32(bg + 0x900AC, fbits(left));
     W32(bp + 0x48, fbits(left + w * 0.5f)); W32(bp + 0x50, fbits(left + w * 0.5f));

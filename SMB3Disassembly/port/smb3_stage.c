@@ -189,6 +189,7 @@ static void quad(float x0, float y0, float x1, float y1, float z, float u0, floa
 #define SB_LIFT 48.0f                            /* (the level and players this much higher: the bar's height, so it hides nothing) */
 static int lifted[8];
 #define SB_H 48
+#define SMB3_SCREEN_H 240.0f                    /* (SMB3's screen: 240 lines, the bar's 48 included - the camera shows exactly that) */
 static struct {
     int ok, time0, time, tick, ptick, inval;
     uint8_t nt[6 * 32], attr[16], chr[0x2000], ctrl, pal[16], shown[6 * 32], pal3;
@@ -2140,13 +2141,17 @@ void smb3_stage_camera(void) {
     uint32_t bp = R32(BG_PARAM_P), bg = R32(0x80429DD0u);           /* dBgParameter_c, dBg_c */
     if (!bp || !bg) return;
     float h = RF(bp + 68); if (h < 100 || h > 1000) return;
-    {   /* NSMBW's camera doesn't zoom out: SMB3's view, the unzoomed screen, in its levels as in a
-           Toad House (issue #13 - it zoomed out as NSMBW's does, for speed and for the players) */
+    {   /* NSMBW's camera doesn't zoom out: SMB3's view, in its levels as in a Toad House (issue #13 -
+           it zoomed out as NSMBW's does, for speed and for the players). And SMB3's view is 240
+           lines tall - 192 of level above the 48 of its status bar - where NSMBW's unzoomed screen
+           is 224: the screen is SMB3's 240 units (1 unit a pixel), as wide as the window's shape
+           makes it (it showed 11.2 rows of level for SMB3's 12, everything ~7% too big) */
         float bw = RF(bp + 0x70), bh = RF(bp + 0x74);                   /* (dBgParameter_c: the unzoomed screen; +0x40 / +0x44 this frame's - dBg_c +0x8FE78.. its targets) */
         if (bw > 100 && bh > 100) {
-            W32(bp + 0x40, fbits(bw)); W32(bp + 0x44, fbits(bh));
-            for (uint32_t o = 0x8FE78; o < 0x8FE88; o += 8) { W32(bg + o, fbits(bw)); W32(bg + o + 4, fbits(bh)); }
-            h = bh;
+            float sh = SMB3_SCREEN_H, sw = bw * sh / bh;
+            W32(bp + 0x40, fbits(sw)); W32(bp + 0x44, fbits(sh));
+            for (uint32_t o = 0x8FE78; o < 0x8FE88; o += 8) { W32(bg + o, fbits(sw)); W32(bg + o + 4, fbits(sh)); }
+            h = sh;
         }
     }
     float play = h - SB_H * h / 240.0f, lowest = LH * 16 - play;

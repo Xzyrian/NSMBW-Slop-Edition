@@ -41,3 +41,7 @@ SMB1Disassembly/*.nes
 
 # transfer archives with game data
 _xfer_i2/game.tar.zst
+
+# SMB3: an assembled ROM and its symbols in the disassembly folder (NESASM)
+SMB3Disassembly/*.nes
+SMB3Disassembly/*.fns
