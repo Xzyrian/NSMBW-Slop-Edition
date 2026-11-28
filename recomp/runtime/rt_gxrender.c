@@ -1383,3 +1383,4 @@ void gx_render_init(void) {
     if (gl_on && getenv("RT_GLCOMPARE")) { gl_cmp = 1; rt_log("gx", "comparing OpenGL against the software renderer"); }
 }
 #include "rt_gxgl.inc"
+int gx_render_height(void) { return gl_on ? SH : EFB_H; }   /* (rt.h) */

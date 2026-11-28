@@ -109,6 +109,7 @@ void rt_setting_set(const char *key, int val);          /* change + save */
 void plat_set_fullscreen(int on); int plat_get_fullscreen(void);
 void plat_set_window(int w, int h, int fixed);          /* client size, fixed (non-resizable) */
 void gx_set_render_scale(int s);                        /* internal resolution, live */
+int gx_render_height(void);                             /* (the frame's height in pixels as rendered: 528 x render_scale; the software renderer 528) */
 /* in-game menus (rt_menu.c) */
 uint32_t menu_filter_buttons(uint32_t b);               /* raw remote/keyboard buttons -> what the game sees */
 void menu_draw(void);                                   /* overlay, called by the renderer before each swap */

@@ -351,6 +351,7 @@ static retro_t *retro_of(uint32_t pl) {
     return r;
 }
 int retro_is_player(uint32_t pl) { return retro_of(pl) != NULL; }   /* (a Retro Mario player: ../SMB3Disassembly/port/smb3_stage.c leaves its size alone) */
+int retro_style_of_player(uint32_t pl) { retro_t *r = retro_of(pl); return r ? r->style : 0; }   /* (STYLE_SMB1 1 / STYLE_SMB3 4, 0 not retro: smb3_stage.c - what the character's game allows) */
 
 static const char *state_name(ppc_context *ctx, uint8_t *base, uint32_t mgr) {
     static char s[64];
@@ -955,14 +956,21 @@ static int se_log(ppc_context *ctx, const char *what, uint32_t id) {
     return lg;
 }
 int smb3_music_sound(uint32_t id);   /* (SMB3Disassembly/port/smb3_stage_music.inc: 1 = NSMBW's music, not played in the SMB3 stage) */
+int smb3_music_leave(ppc_context *ctx, uint8_t *base);   /* (smb3_stage_music.inc: SMB3 left - its music stopped, once; 1 = it did something) */
+static void smb3_left(ppc_context *ctx, uint8_t *base) {               /* (the first NSMBW sound after SMB3 was left - the title's music: SMB3's stopped first, issue #39) */
+    uint32_t keep[32]; memcpy(keep, ctx->r, sizeof keep); uint32_t lr = ctx->lr;
+    if (smb3_music_leave(ctx, base)) { memcpy(ctx->r, keep, sizeof keep); ctx->lr = lr; }
+}
 /* nw4r::snd::SoundStartable::detail_StartSound / detail_HoldSound(handle r4, id r5, info r6) */
 void hle_detail_StartSound__Q34nw4r3snd14SoundStartableFPQ34nw4r3snd11SoundHandleUlPCQ44nw4r3snd14SoundStartable9StartInfo(ppc_context *ctx, uint8_t *base) {
     se_log(ctx, "start", ctx->r[5]);
+    smb3_left(ctx, base);
     if (smb3_music_sound(ctx->r[5])) { ctx->r[3] = 1; return; }         /* (NSMBW's music in the SMB3 stage: SMB3's instead) */
     if (retro_sound(ctx->r[5], ctx->r[3])) { ctx->r[3] = 1; return; }    /* (START_ERR_LOW_PRIORITY: not played) */
     orig_detail_StartSound__Q34nw4r3snd14SoundStartableFPQ34nw4r3snd11SoundHandleUlPCQ44nw4r3snd14SoundStartable9StartInfo(ctx, base);
 }
 void hle_detail_HoldSound__Q34nw4r3snd14SoundStartableFPQ34nw4r3snd11SoundHandleUlPCQ44nw4r3snd14SoundStartable9StartInfo(ppc_context *ctx, uint8_t *base) {
+    smb3_left(ctx, base);
     uint32_t obj = ctx->r[3];
     if (smb3_music_sound(ctx->r[5])) { ctx->r[3] = 1; return; }
     for (int i = 0; i < 8; i++) if (R[i].actor && obj >= R[i].actor && obj < R[i].actor + 0x2A80 && retro_of(R[i].actor)) { ctx->r[3] = 1; return; }   /* (the player's held sounds) */

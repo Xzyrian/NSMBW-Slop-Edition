@@ -62,27 +62,44 @@ static void map_apply_next(void) {
    each) are taken out of SMB3's picture before it is shown, and the picture is drawn over the box
    they made: exactly his 3 x 4 tiles (48 x 64). Every picture is fitted into that shape, 3:4
    (issue #24: it was 2:3 - drawn narrower than his box, a sliver of him showed), and blended over
-   the room where it is partly transparent (issue #25: its soft edges were drawn opaque, dark) */
-#define PORT_TEX    (SM_MEM + 0x1F000)           /* (60 x 80 RGB5A3, 9.4 KB of the 12 KB: on the map, the atlas's room past SMB3's picture) */
+   the room where it is partly transparent (issue #25: its soft edges were drawn opaque, dark).
+   It keeps the picture's own detail (the user: "should render at max resolution, not be
+   compressed to max the pixel density of SMB3"): one texel per pixel of the frame as rendered
+   (render_scale - remade when that changes), up to 768 x 1024 RGBA8 (GX's largest), filtered -
+   not SMB3's 48 x 64 */
+#define PORT_TEX    0x83C00000u                  /* (up to 768 x 1024 RGBA8, 3 MB: past SMB3 Mario's sheets - rt_retro.c SM3_MEM's 4 MB) */
 #define PORT_TEXOBJ (SM_MEM + 0x3FE00)
-#define PORT_W 60                                /* (3:4 - his box's shape) */
-#define PORT_H 80
-static struct { int loaded, ok, on, found, logged, shade, fade_seen, wait; float aspect; int x0, y0, x1, y1; } PT;
-static uint32_t PT_img[PORT_W * PORT_H];          /* (the picture, 0xAARRGGBB, as loaded) */
+#define PORT_MAXW 768                            /* (3:4 - his box's shape) */
+#define PORT_MAXH 1024
+static struct { int loaded, ok, on, found, logged, shade, fade_seen, wait; float aspect; int x0, y0, x1, y1; int w, h, rh, sw, sh; uint32_t *src; } PT;
+#define PORT_W PT.w
+#define PORT_H PT.h
+static uint32_t *PT_img;                          /* (the picture, 0xAARRGGBB, fitted: PORT_W x PORT_H) */
 uint8_t ppu_peek_pal(int i);
+static void portrait_fit(void);
 static void portrait_load(void) {
-    if (PT.loaded) return;
+    if (PT.loaded) { if (PT.ok && PT.rh != gx_render_height()) portrait_fit(); return; }
     PT.loaded = 1;
     char path[1200]; snprintf(path, sizeof path, "%s/ui/graphics/smb3/marioportrait.png", g_root);
     int w = 0, h = 0; uint32_t *px = ui_load_png(path, &w, &h);
     if (!px || w < 1 || h < 1) { rt_log("smb3", "map: %s can't be read - SMB3's Mario stays in the bonus rooms", path); free(px); return; }
-    /* fitted into 60 x 80 (its height - or its width if it's wider than 3:4 - centred, standing on
-       the bottom), each texel the average of the pixels it covers
-       (colour weighted by alpha), then RGB5A3 in 4 x 4 blocks */
+    PT.src = px; PT.sw = w; PT.sh = h;
+    portrait_fit();
+}
+/* the picture fitted into his box at the frame's resolution: its height (or its width if it's
+   wider than 3:4) centred, standing on the bottom, each texel the average of the pixels it
+   covers (colour weighted by alpha) */
+static void portrait_fit(void) {
+    PT.rh = gx_render_height();
+    int th = (PT.rh * 456 / 528 * 64 / 240 + 15) & ~15;                /* (his 64 lines of SMB3's 240, as rendered: the picture fills the frame's 456 lines of 528) */
+    if (th < 80) th = 80; if (th > PORT_MAXH) th = PORT_MAXH;
+    int tw = th * 3 / 4, w = PT.sw, h = PT.sh; const uint32_t *px = PT.src;
+    uint32_t *img = realloc(PT_img, sizeof *PT_img * tw * th);
+    if (!img) { PT.ok = 0; return; }
+    PT_img = img; PT.w = tw; PT.h = th;
     float sc = (float)PORT_H / h; if (w * sc > PORT_W) sc = (float)PORT_W / w;
     float ox = (PORT_W - w * sc) * 0.5f, oy = PORT_H - h * sc;
     PT.aspect = (float)PORT_W / PORT_H;
-    uint32_t *img = PT_img;
     for (int ty = 0; ty < PORT_H; ty++) for (int tx = 0; tx < PORT_W; tx++) {
         int sx0 = (int)((tx - ox) / sc), sx1 = (int)((tx + 1 - ox) / sc), sy0 = (int)((ty - oy) / sc), sy1 = (int)((ty + 1 - oy) / sc);
         double r = 0, g = 0, b = 0, a = 0; int n = 0;
@@ -95,24 +112,23 @@ static void portrait_load(void) {
         if (a > 0 && n) { o = (uint32_t)(a / n * 255.0 + 0.5) << 24 | (uint32_t)(r / a) << 16 | (uint32_t)(g / a) << 8 | (uint32_t)(b / a); }
         img[ty * PORT_W + tx] = o;
     }
-    free(px);
     PT.ok = 1; PT.shade = -1;
-    rt_log("smb3", "map: the bonus rooms' Mario picture %dx%d, kept at %dx%d", w, h, PORT_W, PORT_H);
+    rt_log("smb3", "map: the bonus rooms' Mario picture %dx%d, kept at %dx%d (the frame %d lines)", w, h, PORT_W, PORT_H, PT.rh);
 }
 /* the picture into the texture at a shade of SMB3's palette fade (0 its colours ... 4 black) */
 static void portrait_upload(int shade) {
     static const float k[5] = {1.0f, 0.70f, 0.45f, 0.22f, 0.0f};
     float m = k[shade < 0 ? 0 : shade > 4 ? 4 : shade];
     uint32_t at = PORT_TEX;
-    for (int by = 0; by < PORT_H; by += 4) for (int bx = 0; bx < PORT_W; bx += 4)
-        for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
-            uint32_t c0 = PT_img[(by + y) * PORT_W + bx + x]; int al = c0 >> 24;
-            uint32_t c = (uint32_t)al << 24 | (uint32_t)(((c0 >> 16) & 255) * m) << 16 | (uint32_t)(((c0 >> 8) & 255) * m) << 8 | (uint32_t)((c0 & 255) * m);
-            uint16_t v = al >= 0xF0 ? (uint16_t)(0x8000 | ((c >> 19) & 31) << 10 | ((c >> 11) & 31) << 5 | ((c >> 3) & 31))
-                                    : (uint16_t)((al >> 5) << 12 | ((c >> 20) & 15) << 8 | ((c >> 12) & 15) << 4 | ((c >> 4) & 15));
-            W16(at, v); at += 2;
+    for (int by = 0; by < PORT_H; by += 4) for (int bx = 0; bx < PORT_W; bx += 4) {   /* (GX RGBA8: a 4 x 4 block's AR pairs, then its GB pairs) */
+        for (int i = 0; i < 16; i++) {
+            uint32_t c0 = PT_img[(by + (i >> 2)) * PORT_W + bx + (i & 3)];
+            W8(at + i * 2, (uint8_t)(c0 >> 24)); W8(at + i * 2 + 1, (uint8_t)(((c0 >> 16) & 255) * m));
+            W8(at + 32 + i * 2, (uint8_t)(((c0 >> 8) & 255) * m)); W8(at + 32 + i * 2 + 1, (uint8_t)((c0 & 255) * m));
         }
-    gx_mark_dirty(PORT_TEX, PORT_W * PORT_H * 2);
+        at += 64;
+    }
+    gx_mark_dirty(PORT_TEX, PORT_W * PORT_H * 4);
     PT.shade = shade;
 }
 /* how far SMB3's fade has the picture (Palette_DoFadeIn / _DoFadeOut: $10 a step from Pal_Data,
@@ -131,7 +147,8 @@ static int portrait_fade(void) {
    16x16 BG tiles in the room's layout (LoadLevel_BonusPlayer, prg022: Player_BonusTiles_Big/Raccoon/
    Small, the top-left one always TILE15_BRICKBG): found by his head (HEADL $43, HEADM $44, HEADR $45 -
    or the small one's TILE15_PLAYERSM_TOP $4A) in Tile_Mem; on screen at his column*16 - Horz_Scroll
-   and his row*16 - (Vert_Scroll + 1) (the room doesn't scroll: $EF, its bottom half) */
+   and his row*16 - Vert_Scroll (the room doesn't scroll: $EF, its bottom half; issue #41 - it was
+   Vert_Scroll + 1, a sprite's offset: his feet's last line showed under the box) */
 static void portrait_take_mario(void) {
     PT.on = 0; PT.found = 0;
     int ts = S3(SMB3_Level_Tileset);
@@ -144,7 +161,7 @@ static void portrait_take_mario(void) {
     }
     if (at < 0) return;
     int scr = at / 0x1B0, o = at % 0x1B0, row = o / 16, col = o % 16;
-    int x = scr * 256 + col * 16 - S3(SMB3_Horz_Scroll), y = row * 16 - (S3(SMB3_Vert_Scroll) + 1);
+    int x = scr * 256 + col * 16 - S3(SMB3_Horz_Scroll), y = row * 16 - S3(SMB3_Vert_Scroll);
     if (!PT.logged) { PT.logged = 1; rt_log("smb3", "map: the bonus room's Mario at Tile_Mem +%03X (row %d col %d) - on screen %d,%d (vscroll %02X/%02X)", at, row, col, x, y, S3(SMB3_Vert_Scroll), S3(SMB3_Level_VertScroll)); }
     PT.found = 1; PT.x0 = x; PT.y0 = y; PT.x1 = x + 48; PT.y1 = y + 64;
     /* shown as SMB3's picture is: not while the screen is off (PPU_CTL2's BG), shaded with its fade
@@ -450,7 +467,7 @@ static void map_draw(ppc_context *ctx, uint8_t *base) {
     const float q[4][5] = {{x0, y0, z, 0, 0}, {x1, y0, z, 1, 0}, {x1, y1, z, 1, 1}, {x0, y1, z, 0, 1}};
     for (int i = 0; i < 4; i++) for (int j = 0; j < 5; j++) gx_fifo_write(fbits(q[i][j]), 4);
     if (MP.special && PT.on && PT.ok) {                                  /* (a bonus room: the Mario picture where SMB3's Mario was) */
-        gcall(ctx, base, A_GXInitTexObj, 8, PORT_TEXOBJ, PORT_TEX, PORT_W, PORT_H, 5, 0, 0, 0);   /* RGB5A3, clamp */
+        gcall(ctx, base, A_GXInitTexObj, 8, PORT_TEXOBJ, PORT_TEX, PORT_W, PORT_H, 6, 0, 0, 0);   /* RGBA8, clamp */
         ctx->f[1].d = 0.0; ctx->f[2].d = 0.0; ctx->f[3].d = 0.0;
         gcall(ctx, base, A_GXInitTexObjLOD, 8, PORT_TEXOBJ, 1, 1, 0, 0, 0, 0, 0);
         gcall(ctx, base, A_GXLoadTexObj, 2, PORT_TEXOBJ, 0);

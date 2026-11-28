@@ -188,7 +188,12 @@ static int music_bg_want(void) {
 void smb3_music_player_down(uint32_t pl) {
     if (!music_level() || !R32(pl + 5460)) return;
     extern uint64_t g_frames_presented;
-    if (!MU.died) { mus_q1(MUS1_PLAYERDEATH); MU.died_at = g_frames_presented; }
+    if (!MU.died) {
+        if (retro_style_of_player(pl) == 1) {                           /* (SMB1 Mario: his own game's death music - rt_retro.c, SMB1's EventMusicQueue $01 - and SMB3's song stopped; issue #34) */
+            mus_q1(0x80);                                                /* (MUS1_STOPMUSIC) */
+            MU.died_at = g_frames_presented - (DEATH_SONG_FRAMES - SMB1_DEATH_FRAMES);   /* (the restart waits for his music instead) */
+        } else { mus_q1(MUS1_PLAYERDEATH); MU.died_at = g_frames_presented; }
+    }
     MU.died = 1;
     if (getenv("SMB3_MUSIC_LOG")) rt_log("smb3", "music: a player down - the death song");
 }
@@ -262,6 +267,20 @@ static void snd_start(ppc_context *ctx, uint8_t *base, uint32_t h, const smb3_sn
     uint32_t snd = R32(h);
     if (snd) { int v = rt_setting("smb3_volume", 100); ctx->f[1].d = ctx->ps1[1] = v / 100.0; gcall(ctx, base, A_BS_SETVOL, 2, snd, 0); }
     if (log || getenv("SMB3_MUSIC_LOG")) rt_log("smb3", "sound: %s (NSMBW sound %d: %u%s)", s->label, s->sound_id, r, snd ? "" : ", not started");
+}
+/* SMB3 left (smb3_stage_on: active off - the title screen, say): its song, jingle and sound
+   effects go on on their handles until stopped - nothing NSMBW does stops them, and music_sync
+   no longer runs. rt_retro.c calls this as NSMBW starts its next sound (the title's music):
+   all stopped there, SMB3's sound state cleared (issue #39) */
+static int music_kill;
+int smb3_music_leave(ppc_context *ctx, uint8_t *base) {
+    if (!music_kill || active) { music_kill = 0; return 0; }
+    music_kill = 0;
+    snd_stop(ctx, base, SM_SND_SONG); snd_stop(ctx, base, SM_SND_JINGLE);
+    for (int k = SND_PLAYER; k <= SND_PAUSE; k++) snd_stop(ctx, base, SM_SND_SFX(k));
+    snd_stop_all(); SS.gen1 = SM.gen1; SS.gen2 = SM.gen2; SM.paused = SS.paused = 0;
+    rt_log("smb3", "music: SMB3 left - its song and sounds stopped");
+    return 1;
 }
 /* (gm_nw4r_g3d.c: nw4r BasicSound::Stop) testing - an SMB3 song stopped by NSMBW, and from where */
 void smb3_music_stopping(uint32_t snd, uint32_t lr, uint32_t fade) {

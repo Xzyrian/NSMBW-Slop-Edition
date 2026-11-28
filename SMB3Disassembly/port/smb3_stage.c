@@ -155,10 +155,12 @@ static int rc_slot0;
 #define GOAL_CLEAR_FRAMES   192                 /* (MUS1_COURSECLEAR's length in frames: measured, SMB3_MUSIC_TEST_Q1=20,60) */
 #define GOAL_FANFARE_FRAMES 240                 /* (MUS1_BOSSVICTORY's: SMB3_MUSIC_TEST_Q1=04,60) */
 #define DEATH_SONG_FRAMES   192                 /* (MUS1_PLAYERDEATH's: SMB3_MUSIC_TEST_Q1=01,60) */
+#define SMB1_DEATH_FRAMES   160                 /* (SMB1's death song, for SMB1 Mario - SMB1 Mario's, recomp/runtime/smb1_mario.c) */
 static void music_level_placed(void); static void mus_q1(uint8_t v); static int music_death_left(void);
 static void snd_unseen(int on); static void music_sync(ppc_context *ctx, uint8_t *base);   /* (smb3_stage_music.inc) */
 static int restart_wait;                        /* (a death's restart held until SMB3's death song is over: smb3_stage_draw_any) */
 static int active, probe, tex_ready;
+static int music_kill;                          /* (smb3_stage_music.inc: SMB3 left - its sound to stop) */
 static int await_scene;                         /* (a restart from inside the stage: the level not placed on the old one's players) */
 static int keep_counters;                       /* (a restart after a death: SMB3's score and coins stay) */
 /* (the world map: smb3_map.inc) */
@@ -431,6 +433,7 @@ static int pipe_open_cell(int tx, int ty), pipe_hidden(int n); static void pipe_
 static int pswitch_left(void); static void pswitch_resume(int cnt);
 static void pipe_frame(uint32_t pl, int n, int big, float px, float py, float h), pipe_player_exec(uint32_t pl, int n), pipes_reset(void);
 int retro_is_player(uint32_t pl);               /* rt_retro.c */
+int retro_style_of_player(uint32_t pl);         /* rt_retro.c: 1 SMB1 Mario, 4 SMB3 Mario, 0 not a retro character */
 #define PLAYER_SCALE    0.80f                    /* (user, 2026-11-21: 80%; the 3D characters only, not Retro Mario) */
 /* a death (or time up) with lives left: NSMBW would go to its world map - SMB3 has no map here yet,
    so the level starts again (rt_lyt.c's DoSceneChange asks, for the world map scene) */
@@ -562,7 +565,7 @@ int smb3_stage_on(void) {                        /* (on from Start Game through 
     int sc = R16(G_NOW_SCENE);
     if (sc != 5) plats_off();                                           /* (the stage gone: the platforms' lines out of NSMBW's list - smb3_stage_enemies.inc) */
     if (sc != 5 && (reload_pending || await_scene)) { await_scene = 0; reload_now(); }   /* (the old stage gone: the level fresh for the new one - the course intro is a few frames now) */
-    if (active && sc != 5 && sc != 7 && sc != 10) { active = 0; player_scale(0); }
+    if (active && sc != 5 && sc != 7 && sc != 10) { active = 0; player_scale(0); music_kill = 1; }   /* (its music stopped at NSMBW's next sound: smb3_music_leave) */
     return active && in_stage();
 }
 /* NSMBW's fader in the SMB3 game mode (gm_m_fader.c's mFader_c::draw asks; 1: not drawn).

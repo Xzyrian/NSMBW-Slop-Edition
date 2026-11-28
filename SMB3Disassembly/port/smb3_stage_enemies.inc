@@ -21,7 +21,7 @@ static int obj_platform(int id) {
            id == OBJ_OSCILLATING_HS || id == OBJ_OSCILLATING_VS || id == OBJ_WOODENPLATFORMFALL || id == OBJ_WOODENPLATUNSTABLE;
 }
 
-static int obj_inert(int id) { return obj_platform(id) || id == 0x34 || id == 0x52; }   /* (the platforms, Toad, a treasure box: not enemies) */
+static int obj_inert(int id) { return obj_platform(id) || id == 0x34 || id == 0x52 || id == 0x41; }   /* (the platforms, Toad, a treasure box, the goal card - OBJ_ENDLEVELCARD, issue #28: a shell, a tail or a bump killed it): not enemies */
 enum { OS_DEAD, OS_INIT, OS_NORMAL, OS_SHELLED, OS_HELD, OS_KICKED, OS_KILLED, OS_SQUASHED, OS_POOF };
 #define SPR_HFLIP 0x40
 #define SPR_VFLIP 0x80
@@ -764,6 +764,7 @@ static void objs_player(uint32_t pl, int n, int big, float px, float py) {
     pp[n].ground = (R32(pl + PL_BG_CROSS1) & 1) != 0;
     pp[n].star = gcall(blk_ctx, blk_base, A_IS_STAR, 1, pl) != 0;
     pp[n].cancarry = !R32(pl + 10872);          /* (spinLiftUp: no carry ID - nothing NSMBW carries already, a player say) */
+    if (retro_style_of_player(pl) == 1) pp[n].cancarry = 0;              /* (SMB1 Mario carries nothing - his game has no carrying: a shell run into is kicked, issue #29) */
     if (pp[n].mdlcarry && !held_by(n)) { pp[n].mdlcarry = 0; gcall(blk_ctx, blk_base, A_CANCEL_CARRY, 2, pl, 0); }   /* (kicked, or woke up: the carry pose undone) */
 }
 

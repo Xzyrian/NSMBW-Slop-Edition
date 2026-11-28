@@ -6,6 +6,31 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (145) - Claude (instance 2): GitHub issues #28, #29, #34, #39, #41; the Spade room's Mario picture at full resolution
+
+User: "lets keep rolling through the issues on the github", and (not an issue) "the mario
+portrait graphic should render at max resolution, not be compressed to max the pixel density of
+SMB3".
+
+- The bonus rooms' Mario picture (`smb3_map.inc` portrait_*): it was squeezed into 60 x 80 texels
+  (RGB5A3, 12 KB) - about SMB3's own 48 x 64 pixels, so it looked like a low-res sprite. It is now
+  made at the frame's own resolution: one texel per rendered pixel of his 64 lines (render_scale 2:
+  192 x 256), up to GX's largest, 768 x 1024, RGBA8 (full 8-bit colour and alpha), filtered. It is
+  remade if render_scale changes (`gx_render_height`, new in rt.h / rt_gxrender.c). The texture
+  moved to 0x83C00000 (3 MB, past SMB3 Mario's sheets at SM3_MEM). The source PNG is kept loaded.
+- #41: the picture was 1 px too high: its box is `row * 16 - Vert_Scroll` (the + 1 is gone). A
+  1-px line of SMB3's Mario showed under it; checked in a dump of the room - none now.
+- #28: the goal card (object 0x41) is inert to shells (`obj_inert`): a kicked or held shell passes
+  it; only a player takes it.
+- #29: SMB1 Mario can't carry in SMB3 levels (cancarry 0 for his style - `retro_style_of_player`,
+  rt_retro.c): he kicks shells, as in SMB1. SMB3 Mario still carries.
+- #34: SMB1 Mario's death in an SMB3 level: SMB3's song is stopped (MUS1 $80) instead of SMB3's
+  death song starting over his own game's; the restart waits for his (SMB1_DEATH_FRAMES, 160).
+  Tested: the level's song stops, no SMB3 death song, the restart follows.
+- #39: leaving SMB3 (the scene changing away from its stage) marks its sound to stop; NSMBW's next
+  StartSound / HoldSound (the title's music) first stops SMB3's song, jingle and effect handles
+  (`smb3_music_leave`, called from rt_retro.c's hooks). Not run to the title here (headless).
+
 ## 2026-11-28 (144) - Claude (instance 2): SMB3's camera shows SMB3's 240 lines
 
 User (two screenshots, the NES game and ours, same castle): "There is something off with the
