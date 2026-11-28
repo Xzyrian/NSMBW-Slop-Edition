@@ -15,7 +15,9 @@ static void snap_map_objects(uint8_t *w);
 
 /* Do_Title_Screen (PRG024): instead of the curtain, intro and 1P/2P menu, what the title leaves
    behind when "1 Player Game" is chosen; PRG030 then initializes the World 1 map as usual. */
+int smb3_title_count;               /* (each time SMB3 comes to its title: smb3_map.inc - END after a game over resets it there) */
 int smb3_hook_title(void) {
+    smb3_title_count++;
     if (!smb3_start_at_map) return 0;
     for (int x = 0xF5; x > 0; x--) ZPW(x, 0);                                  /* RAM $01-$F5 */
     for (int x = 0; x <= SMB3_Title_ObjFrame - SMB3_Title_MLAccelCnt + 6; x++) WR((uint16_t)(SMB3_Title_MLAccelCnt + x), 0);

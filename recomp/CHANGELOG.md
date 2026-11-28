@@ -6,6 +6,35 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (146) - Claude (instance 2): GitHub issues #33, #38, #40
+
+- #33 (1-2's first Goomba turned at a slope): `world_detect` (smb3_stage_enemies.inc) now looks for
+  a wall as SMB3 does in a slope level. An object that was on the ground last frame probes near its
+  top (OTDO_G1Alt: $02 down, $01 / $0E across - PRG000_C76C), not at $09, so a slope rising ahead
+  isn't a wall. Tested in 1-2: the Goomba climbs the hill. It turns at the sideways pipe on the
+  hilltop, as in SMB3.
+- #40 (sliding didn't defeat enemies): `hit_player` has SMB3's Player_Slide branch (PRG000_D1DB). A
+  player in NSMBW's Slip or PenguinSlide state (`rt_player_sliding`, rt_retro.c) takes the usual
+  stomp / kick / hurt test first. Anything that leaves the Normal state is then killed: the kick
+  sound, no points while sliding, thrown up by -$2D..-$4C, with half the player's X speed added.
+  Sliding down a slope the player is above what he meets, so that's a stomp and so a kill. From
+  level ground it still hurts, as SMB3's code does. INTERACTIONS.md section 7 has the E14 / E19
+  row. Not run in a test.
+- #38 (an SMB3 game over went on to the NSMBW save in that slot): with SMB3's map on, the last
+  life lost is handed to SMB3 (`map_level_end(..., 2)`: lives 0, Map_ReturnStatus 1). Its DEC goes
+  below zero, so SMB3 shows its own GAME OVER box (PRG030_9133). NSMBW's GAMEOVER scene (9) is
+  caught like the world map's (rt_lyt.c), and nothing is saved during the game over.
+  - The box takes Start (GameOver_DoMenu). While it's up, + and A / 2 give Start, and NSMBW's map
+    menu stays shut.
+  - CONTINUE: SMB3 sets 4 lives. NSMBW's lives follow SMB3's whenever they change on its map
+    (`map_tick`), which also covers bonus-game 1-ups.
+  - END: SMB3 would reset to its title (IntReset_Part2, which polls the PPU for VBlank and stalls
+    here). Start on END goes to NSMBW's title instead, like the map menu's Title Screen. As a
+    fallback, SMB3 reaching its title by any other way is seen (`smb3_title_count`, smb3_game.c)
+    and does the same.
+  - Tested: lives 1 (test switch SMB3_MAP_TEST_LIVES), dying in 1-1 brings up SMB3's GAME OVER box.
+    CONTINUE puts Mario on START with M x 4 and NSMBW's lives at 4. END goes to NSMBW's title.
+
 ## 2026-11-28 (145) - Claude (instance 2): GitHub issues #28, #29, #34, #39, #41; the Spade room's Mario picture at full resolution
 
 User: "lets keep rolling through the issues on the github", and (not an issue) "the mario

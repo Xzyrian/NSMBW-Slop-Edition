@@ -43,7 +43,8 @@ static struct { int n; uint8_t id[96], col[96], row[96], spawned[96]; } OL;   /*
 static int counter1;                             /* Counter_1 */
 static int kill_tally[8];                        /* Kill_Tally, a player's */
 /* the players as SMB3's Player: this frame's (from player_blocks) */
-static struct { int on; uint32_t pl; int x, y, xvel, yvel, small, flip, dash, ground, star, noharm, cancarry, mdlcarry; uint64_t seen; } pp[8];
+static struct { int on; uint32_t pl; int x, y, xvel, yvel, small, flip, dash, ground, star, noharm, cancarry, mdlcarry, slide; uint64_t seen; } pp[8];
+int rt_player_sliding(ppc_context *ctx, uint8_t *base, uint32_t pl);   /* (rt_retro.c) */
 static uint64_t objs_exec_frame;                 /* (a player's executeMain ran this frame: the game isn't paused or stopped) */
 static int objs_started;
 static int held_by(int n);
@@ -114,8 +115,12 @@ static int tile_at(int x, int y) {               /* (Object_DetectTile: none bel
 static int obj_slope_h;                          /* Object_SlopeHeight */
 static int obj_tile(int x, int y) { return (y < 0 || y >= LH * 16 || x < 0 || x >= L.w * 16) ? -1 : L.tile[(y >> 4) * L.w + (x >> 4)]; }
 static void world_detect(obj_t *o, int depth) {
+    int was_down = o->det & 4;                   /* (Temp_VarNP0: last frame's - on the ground) */
     o->det = 0; obj_slope_h = 0;
-    int wall = tile_at(o->x + (o->xvel < 0 ? 0 : 15), o->y + 9);
+    /* the wall ahead: in a slope level, an object that was on the ground looks near its top
+       (OTDO_G1Alt, $02 / $01, $0E - PRG000_C76C), so a slope rising ahead isn't a wall (issue #33:
+       1-2's first Goomba turned around at one) */
+    int wall = L.slopes && was_down ? tile_at(o->x + (o->xvel < 0 ? 1 : 14), o->y + 2) : tile_at(o->x + (o->xvel < 0 ? 0 : 15), o->y + 9);
     if (wall == 2) o->det |= o->xvel < 0 ? 2 : 1;
     if (o->yvel < 0) { if (tile_at(o->x + 8, o->y) >= (L.slopes ? 1 : 2)) o->det |= 8; return; }
     if (!L.slopes) { if (tile_at(o->x + 8, o->y + 16) && (o->y & 15) < depth) o->det |= 4; return; }   /* (PRG000_C649: no deeper than 4 into it) */
@@ -200,6 +205,8 @@ static void kick(obj_t *o, int n) {             /* Player_KickObject */
     o->yvel = 0; o->holder = -1;
 }
 /* Player_HitEnemy for one player */
+static void hit_player1(obj_t *o, int n);
+static unsigned slide_rnd = 0x1234;
 static void hit_player(obj_t *o, int n) {
     if (!intersect(pl_box(n), obj_box(o))) return;
     if (o->timer2) return;
@@ -207,6 +214,25 @@ static void hit_player(obj_t *o, int n) {
         enemy_kill(o, n, 1); if (obj_dieshelled(o->id)) { obj_score(o, kill_tally[n], n); o->state = OS_KILLED; }
         kill_tally[n]++; return;
     }
+    if (pp[n].slide) {                           /* PRG000_D1DB: Player_Slide (issue #40) */
+        /* the usual stomp / kick / hurt first; then anything it left out of its Normal state -
+           stomped, a shell kicked - is killed: Enemy_Kill (the kick sound, no points while
+           sliding), thrown up -$2D..-$4C, half the Player's X speed added. (Sliding down a
+           slope he's above what he meets: a stomp, so a kill) */
+        hit_player1(o, n);
+        if (o->state == OS_NORMAL) return;
+        o->timer2 = 12; sfx_player(SFXP_KICK);
+        if (obj_dieshelled(o->id)) { int k = obj_killchange(o->id); if (k) o->id = k; }
+        slide_rnd = slide_rnd * 1103515245u + 12345u;
+        o->yvel = (int)((slide_rnd >> 16) & 0x1F) - 0x4C;
+        int xv = (xdiff(o, n) ? 8 : -8) + (pp[n].xvel >> 1); if (xv > 127) xv = 127; if (xv < -128) xv = -128;
+        o->xvel = xv; o->flip |= SPR_VFLIP; o->state = OS_KILLED;
+        rt_log("smb3", "enemy: player %d slides into %02X - killed", n + 1, o->id);
+        return;
+    }
+    hit_player1(o, n);
+}
+static void hit_player1(obj_t *o, int n) {
     int hurt = 0;
     if (obj_gndmod(o->id) && pp[n].ground && (o->yvel >= 0x0A || (o->det & 4))) hurt = 1;   /* (OA2_GNDPLAYERMOD: a Player on the ground) */
     else {
@@ -765,6 +791,7 @@ static void objs_player(uint32_t pl, int n, int big, float px, float py) {
     pp[n].star = gcall(blk_ctx, blk_base, A_IS_STAR, 1, pl) != 0;
     pp[n].cancarry = !R32(pl + 10872);          /* (spinLiftUp: no carry ID - nothing NSMBW carries already, a player say) */
     if (retro_style_of_player(pl) == 1) pp[n].cancarry = 0;              /* (SMB1 Mario carries nothing - his game has no carrying: a shell run into is kicked, issue #29) */
+    pp[n].slide = rt_player_sliding(blk_ctx, blk_base, pl);               /* (Player_Slide: issue #40) */
     if (pp[n].mdlcarry && !held_by(n)) { pp[n].mdlcarry = 0; gcall(blk_ctx, blk_base, A_CANCEL_CARRY, 2, pl, 0); }   /* (kicked, or woke up: the carry pose undone) */
 }
 

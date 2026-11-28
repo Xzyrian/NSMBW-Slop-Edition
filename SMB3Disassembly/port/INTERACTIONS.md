@@ -360,8 +360,14 @@ be hurt (`isNoDamage`), can carry. Without reading NSMBW's attack types:
 - E02 Mini stomp: a stomp, as a big player's. *check against the reference*
 - E04 Yoshi stomp, E24 the tongue, E28-E30 Yoshi's spit and fire: Yoshi isn't in `pp[]`.
   *missing*
-- E10 fireballs, E11 ice balls (and E40-E46 frozen), E17 fence punch, E19 penguin slide, E26
-  pipe cannon, E18 NSMBW shells and thrown objects: not seen. *missing*
+- E14 slide down a slope, E19 penguin slide: SMB3's Player_Slide (PRG000_D1DB, issue #40): the
+  usual stomp / hurt test, then a Goomba it left out of Normal (stomped) is killed - kick sound,
+  thrown up, half the player's speed. Sliding downhill into it is a stomp, so a kill; from level
+  ground it hurts, as SMB3. *done* (every SMB3 object goes through `hit_player`: the same row
+  holds for each). The Penguin's recoil (actor property 0x200) has no SMB3 counterpart. SMB1
+  Mario has no slide: never sliding.
+- E10 fireballs, E11 ice balls (and E40-E46 frozen), E17 fence punch, E26 pipe cannon, E18 NSMBW
+  shells and thrown objects: not seen. *missing*
 - E12 star: kills it. *done*
 - E36 quakes, E37 the goal, E35 block bump: E35 has SMB3's own (`obj_block_bumped`); the others
   are *not checked*.

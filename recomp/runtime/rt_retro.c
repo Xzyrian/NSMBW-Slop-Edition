@@ -365,6 +365,12 @@ static const char *state_name(ppc_context *ctx, uint8_t *base, uint32_t mgr) {
     snprintf(s, sizeof s, "%s", u ? u + 8 : full);
     return s;
 }
+/* (smb3_stage_enemies.inc: a player sliding down a slope - NSMBW's Slip, the Penguin's slide - is
+   SMB3's Player_Slide, issue #40) */
+int rt_player_sliding(ppc_context *ctx, uint8_t *base, uint32_t pl) {
+    const char *s = state_name(ctx, base, pl + PL_STATE_MGR);
+    return !strcmp(s, "Slip") || !strcmp(s, "PenguinSlide");
+}
 static int movement_state(const char *st) {
     static const char *list[] = {"Walk", "Jump", "Fall", "Land", "Crouch", "SitJump", "Turn", "Swim", NULL};
     for (int i = 0; list[i]; i++) if (!strcmp(st, list[i])) return 1;

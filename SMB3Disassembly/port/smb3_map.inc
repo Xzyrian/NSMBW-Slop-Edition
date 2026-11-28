@@ -34,6 +34,7 @@ static struct {
     int next;                                    /* (what the next stage scene is: MP_MAP / MP_LEVEL) */
     int shown;                                   /* (the stage scene now: MP_MAP / MP_LEVEL) */
     int tex_ok; uint64_t tick_frame;
+    int title0;                                  /* (smb3_title_count when the session began: SMB3 reset to its title since - END after a game over) */
     struct { float x, y; } trail[256]; int trail_n;   /* (player 1's path: the others follow it) */
     struct { int anim; float lx, ly; } pl[8];
     float fy;                                    /* (marker's feet below World_Map_Y) */
@@ -235,9 +236,11 @@ static int map_session_start(int from_setup) {
        map again from the file, mid-game): NSMBW's are the lives, SMB3's follow them. */
     if (from_setup) {
         uint32_t n = S3(SMB3_Player_Lives);
+        if (getenv("SMB3_MAP_TEST_LIVES")) { n = (uint32_t)atoi(getenv("SMB3_MAP_TEST_LIVES")); S3W(SMB3_Player_Lives, (uint8_t)n); }   /* (testing: a game over sooner) */
         for (int i = 0; i < 8; i++) W32(MOD_PY_REST + 4 * (uint32_t)i, n);
         rt_log("smb3", "map: lives %u (the SMB3 file's)", n);
     } else S3W(SMB3_Player_Lives, (uint8_t)R32(MOD_PY_REST));
+    { extern int smb3_title_count; MP.title0 = smb3_title_count; }
     return 1;
 }
 /* the stage's counters <-> SMB3's (score in tens, 3 bytes; Mario's coins; the cards) */
@@ -255,21 +258,28 @@ static void map_counters_to_smb3(void) {
 static int stage_start_game(ppc_context *ctx, uint8_t *base);
 /* the level's end (died: 1 a death, 0 cleared): back into SMB3, out of its level to its map; then
    the next stage scene is the map. 0 = no map (1-1 again, the old way) */
+/* died: 0 cleared, 1 a life lost, 2 the last one (issue #38: SMB3's own game over - its GAME OVER
+   box on its map, CONTINUE with 4 lives or END to its title - not NSMBW's, which went on to the
+   NSMBW save in the same slot) */
 static int map_level_end(ppc_context *ctx, uint8_t *base, int died) {
     if (!MP.session || MP.shown != MP_LEVEL) return 0;
     if (MP.ending) return 1;                                             /* (the end's on its way already: SMB3 was told once) */
     MP.ending = 1;
     map_counters_to_smb3();
     int rest = (int)R32(MOD_PY_REST); if (rest < 0) rest = 0;
-    S3W(SMB3_Player_Lives, (uint8_t)(died ? rest + 1 : rest));            /* (a death: SMB3 takes one itself) */
+    S3W(SMB3_Player_Lives, (uint8_t)(died == 2 ? 0 : died ? rest + 1 : rest));   /* (a death: SMB3 takes one itself - from 0, below zero: GAMEOVER, PRG030_9133) */
     S3W(SMB3_Map_ReturnStatus, (uint8_t)(died ? 1 : 0));
     S3W(SMB3_Level_ExitToMap, 1);
-    { extern uint64_t g_frames_presented; rt_log("smb3", "map: the level %s - back to SMB3's map (frame %llu)", died ? "lost" : "cleared", (unsigned long long)g_frames_presented); }
+    { extern uint64_t g_frames_presented; rt_log("smb3", "map: the level %s - back to SMB3's map (frame %llu)", died == 2 ? "lost, no lives left: SMB3's game over" : died ? "lost" : "cleared", (unsigned long long)g_frames_presented); }
     if (!map_run_until(cond_on_map, 2, "the map again")) {                /* (SMB3 didn't get back: its map from the file - saved on the way in - not 1-1) */
         rt_log("smb3", "map: SMB3's map again from the file");
         if (!map_session_start(0)) { map_session_stop(); return 0; }
     }
     memcpy(map_fb, nes_framebuffer(), sizeof map_fb);
+    if (died == 2) {                                                     /* (its lives left below zero - CONTINUE / END read them - and nothing saved mid game over) */
+        for (int i = 0; i < 8; i++) W32(MOD_PY_REST + 4 * (uint32_t)i, 1);   /* (NSMBW's players kept in the map's stage meanwhile; CONTINUE's 4 follow: map_tick) */
+        MP.next = MP_MAP; return stage_start_game(ctx, base);
+    }
     S3W(SMB3_Player_Lives, (uint8_t)rest);
     if (!getenv("SMB3_MAP_NO_SAVE")) smb3_save_file(rt_smb3_file());   /* (the progress kept: NSMBW's pause menu in a stage has no Save) */
     MP.next = MP_MAP;
@@ -356,11 +366,27 @@ static void map_tick(ppc_context *ctx, uint8_t *base) {
     MP.tick_frame = g_frames_presented;
     uint32_t tm = R32(0x8042A070u); if (tm) W32(tm + 4, 999u * 4096u);  /* (NSMBW's course timer: no time-up on the map) */
     music_sync(ctx, base);                                               /* (SMB3's sound: NSMBW's streams as it has them) */
-    if (pm_frame(ctx, base)) return;                                     /* (NSMBW's map menu up: SMB3 waits) */
+    int go_menu = (S3(SMB3_Player_Lives) & 0x80) && S3(SMB3_GameOver_State) == 1;   /* (SMB3's GAME OVER box: CONTINUE / END, GameOver_DoMenu) */
+    if (!go_menu && pm_frame(ctx, base)) return;                         /* (NSMBW's map menu up: SMB3 waits) */
     {   uint8_t pad = smb3_pad(g_pad0_buttons);                         /* (+ is the menu's: SMB3's Start isn't on the pad) */
+        if (go_menu && (g_pad0_buttons & (0x0010 | 0x0100 | 0x0800))) pad = (uint8_t)((pad & ~NES_A) | NES_START);   /* (the box takes Start: + or A / 2 choose there) */
+        if (go_menu && pad && getenv("SMB3_MAP_TRACE")) rt_log("smb3", "map trace: game over box, pad %02X (cursor %02X)", pad, S3(SMB3_Map_GameOver_CursorY));
+        static uint8_t go_was;                                           /* (Start's press, not its hold: Pad_Input) */
+        int go_start = go_menu && (pad & NES_START) && !(go_was & NES_START); go_was = go_menu ? pad : 0;
+        if (go_start && (S3(SMB3_Map_GameOver_CursorY) & 0x08)) {        /* END, every player out (PRG030_932A): SMB3 resets to its title (IntReset_Part2) - NSMBW's title instead */
+            rt_log("smb3", "map: GAME OVER - END: NSMBW's title");
+            map_session_stop(); gcall(ctx, base, 0x801017D0u, 2, 0, 0); return;   /* dScRestartCrsin_c::startTitle */
+        }
         nes_set_buttons(0, pad); }
     nes_run_frame();
     if (nes_error()) { rt_log("smb3", "map: SMB3 stopped: %s", nes_error()); MP.session = 0; return; }
+    {   extern int smb3_title_count;                                     /* (END after its game over: SMB3 reset to its title - NSMBW's title, as the menu's Title Screen) */
+        if (smb3_title_count != MP.title0) { rt_log("smb3", "map: SMB3 went back to its title (END) - NSMBW's title"); map_session_stop(); gcall(ctx, base, 0x801017D0u, 2, 0, 0); return; } }
+    {   int s = S3(SMB3_Player_Lives), r = (int)R32(MOD_PY_REST);        /* (SMB3's lives changed on its map - CONTINUE's 4, a bonus game's 1-ups: NSMBW's follow) */
+        if (s < 0x80 && s != r) {
+            for (int i = 0; i < 8; i++) { int v = (int)R32(MOD_PY_REST + 4 * (uint32_t)i) + s - r; W32(MOD_PY_REST + 4 * (uint32_t)i, (uint32_t)(v < 0 ? 0 : v > 99 ? 99 : v)); }
+            rt_log("smb3", "map: SMB3's lives %d - NSMBW's follow (were %d)", s, r);
+        } }
     /* Toad Houses (tileset 7), the bonus games (15 spade, 16 N-spade card game) and the 2P battle
        (17) are no levels to stand in: SMB3 plays them itself on its own screen - its Mario, its
        rules - shown on the map plane as the map is, until it's back on its map. (Taken as levels

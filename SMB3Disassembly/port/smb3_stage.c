@@ -441,12 +441,13 @@ int smb3_stage_restart(ppc_context *ctx, uint8_t *base) {
     if (!smb3_stage_on() || probe) return 0;
     if (map_on()) return map_again(ctx, base);                           /* (on the map: NSMBW's way out of a course - the map again) */
     int any = 0; for (int i = 0; i < 8; i++) if (R32(WP_ENTRY_TABLE + 4 * (uint32_t)i) && (int)R32(MOD_PY_REST + 4 * (uint32_t)i) > 0) any = 1;
-    if (!any) return 0;                                                  /* (game over: NSMBW's own) */
+    if (!any && !map_shown_level()) return 0;                            /* (game over without SMB3's map - the old 1-1 loop: NSMBW's own) */
     if (music_death_left() > 0) {                                        /* (SMB3's death song first: the restart from the next frames' draw) */
         if (!restart_wait) rt_log("smb3", "stage: the restart waits %d frames for the death song", music_death_left());
         restart_wait = 1; return 1; }
     restart_wait = 0;
-    if (map_shown_level() && map_level_end(ctx, base, 1)) return 1;      /* (SMB3's map: back to it, the life lost) */
+    if (map_shown_level() && map_level_end(ctx, base, any ? 1 : 2)) return 1;   /* (SMB3's map: back to it, the life lost - or the last: SMB3's game over, issue #38) */
+    if (!any) return 0;
     rt_log("smb3", "stage: a player down - 1-1 again");
     keep_counters = 1; int r = smb3_stage_begin(ctx, base); keep_counters = 0;
     return r;
