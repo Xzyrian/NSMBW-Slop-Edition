@@ -6,6 +6,34 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (161) - Claude (instance 2): SMB3 issues #47, #50 (on main)
+
+- **#47** (SMB3's map: power-ups): every level start made the players small (only a pipe's
+  junction kept them), and an item used from SMB3's map inventory did nothing. Now, as SMB3 keeps
+  its Player's suit in World_Map_Power (`smb3_map.inc`):
+  - A level cleared: each player's power-up is kept (daPyMng_c's table by character, as the
+    pipes' junction keeps them) into the map's stage and the next level; SMB3's Player_Suit /
+    World_Map_Power are set to player 1's. A death: small, as before.
+  - A level entered: if SMB3's suit isn't player 1's - an item used on the map, or the SMB3 file's
+    saved suit - player 1 gets it. SMB3's suits as power-ups: 1 Super, 2 Fire, 3 the Leaf, 4 the
+    Frog; 5 Tanooki as the Leaf and 6 Hammer as Fire (placeholders: no statue or hammers yet).
+    The P-Wing is the Leaf in SMB3's own code (no endless flight here yet); Judgem's Cloud and
+    the Star don't change the suit.
+  - **To decide (#27):** only player 1 gets a map item (SMB3 has one Player for its map).
+  - Tested (MAP=1, `SMB3_MAP_TEST_POWER=2` as if a Fire Flower were used, into 1-1,
+    `SMB3_STAGE_TEST_CLEAR=200`): "player 1 into the level as Fire", Fire Mario in 1-1's frames,
+    and still Fire on SMB3's map after the clear. Not run into a second level (the marker didn't
+    move on to 1-2 in the script).
+- **#50** (a carried Koopa shell didn't shake before the Koopa woke): SMB3's ObjState_Held draws
+  through Object_DrawShelled, which sets the shake timer (Object_SetShakeAwakeTimer: Timer4 =
+  Timer3 & 7 below $60). The held state now sets it too; the draw already took one off X then.
+  Tested (`SMB3_STAGE_TEST_SHELL=7`, `_T=90`, `SMB3_STAGE_TEST_ONLY=6D`, run with 1 held): picked
+  up, Timer4 running from Timer3 $5B down.
+- New test switches: `SMB3_MAP_TEST_POWER=n` (World_Map_Power at the map's start),
+  `SMB3_SHELL_LOG` (a held shell's timers).
+- Test note: map tests enter 1-1 with "200:0 20:4 60:0 20:2 70:0 20:100" (right, up, the 2
+  button). The test runs need TMO 450 or more now (the menus take ~200 s).
+
 ## 2026-11-29 (160) - Claude (instance 2): SMB3 issues #32, #59, #61, #63 (on main)
 
 User: "merge issue 44 with main and continue knocking out issues" (work in main again).

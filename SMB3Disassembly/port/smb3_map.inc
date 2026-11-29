@@ -229,6 +229,7 @@ static int map_session_start(int from_setup) {
     {   const char *at = getenv("SMB3_MAP_TEST_AT"); unsigned y, x;     /* (testing: "Y,X" hex - player 1's marker put on that square, e.g. 20,80 = 1-2) */
         if (at && sscanf(at, "%x,%x", &y, &x) == 2) { S3W(SMB3_World_Map_Y, (uint8_t)y); S3W(SMB3_World_Map_X, (uint8_t)x); S3W(SMB3_World_Map_XHi, 0);
             map_run_until(cond_on_map, 2, "the map (test square)"); rt_log("smb3", "map: test - player 1 put at Y %02X X %02X", y, x); } }
+    if (getenv("SMB3_MAP_TEST_POWER")) S3W((uint16_t)(SMB3_World_Map_Power + S3(SMB3_Player_Current)), (uint8_t)atoi(getenv("SMB3_MAP_TEST_POWER")));   /* (testing: as if an item were used on the map) */
     MP.next = MP_MAP; memcpy(map_fb, nes_framebuffer(), sizeof map_fb);
     /* the lives. From the setup screens: the SMB3 file's (smb3_hook_title: 4 for a new file, else
        the saved count) become NSMBW's rest counts - NSMBW's own save in the same slot was loaded
@@ -256,6 +257,26 @@ static void map_counters_to_smb3(void) {
     for (int i = 0; i < 3; i++) S3W(SMB3_Inventory_Cards + i, (uint8_t)SG.cards[i]);
 }
 static int stage_start_game(ppc_context *ctx, uint8_t *base);
+/* the players' power-ups through SMB3's map (issue #47). SMB3 keeps its Player's suit between
+   levels in World_Map_Power (PRG030_8F31: Player_Suit into it as a level is left; Level_Initialize:
+   back out of it), and an item used from the map's inventory sets it (PRG026_A608; the P-Wing as
+   the Leaf, Judgem's Cloud not). NSMBW keeps each character's power-up in daPyMng_c's table by
+   character (WP_SCENE_TABLE). A level cleared: the players keep theirs into the map and the next
+   level (a death: small, as before), and SMB3's suit is player 1's. A level entered: if SMB3's
+   suit isn't player 1's - an item was used on the map (or the file's saved suit) - player 1 gets
+   it (SMB3's one Player is player 1's: who else gets a map item in multiplayer is #27's to say).
+   SMB3's suits as power-ups: Super, Fire, the Leaf, the Frog; the Tanooki as the Leaf (no statue
+   yet), the Hammer suit as Fire (no hammers yet) - placeholders till they exist. */
+#define WP_CHAR_MODES 0x8185E95Cu               /* (daPyMng_c's power-up by character: WP_SCENE_TABLE) */
+static int suit_of_mode(uint32_t m) { return m == PU_SMALL || m == PU_MINI ? 0 : m == PU_FIRE || m == PU_ICE ? 2 : m == PU_RACCOON ? 3 : m == PU_FROG ? 4 : 1; }
+static int mode_of_suit(int s, uint32_t *m) {
+    static const uint32_t M[7] = {PU_SMALL, PU_SUPER, PU_FIRE, PU_RACCOON, PU_FROG, PU_RACCOON, PU_FIRE};
+    if (s < 0 || s > 6) return 0; *m = M[s]; return 1;
+}
+static uint32_t p1_char(void) { uint32_t k = R32(WP_ACTIVE_TABLE); return k < 8 ? k : 0; }
+static void modes_keep(void) {                  /* (each player's power-up into the table by character: as the pipes' junction keeps them) */
+    for (int k = 0; k < 8; k++) if (pp[k].on && pp[k].pl) { uint32_t t = R32(pp[k].pl + 5332); if (t < 8) W32(WP_CHAR_MODES + 4 * t, R32(pp[k].pl + PL_MODE)); }
+}
 /* the level's end (died: 1 a death, 0 cleared): back into SMB3, out of its level to its map; then
    the next stage scene is the map. 0 = no map (1-1 again, the old way) */
 /* died: 0 cleared, 1 a life lost, 2 the last one (issue #38: SMB3's own game over - its GAME OVER
@@ -266,6 +287,11 @@ static int map_level_end(ppc_context *ctx, uint8_t *base, int died) {
     if (MP.ending) return 1;                                             /* (the end's on its way already: SMB3 was told once) */
     MP.ending = 1;
     map_counters_to_smb3();
+    if (!died) {                                                         /* (cleared: the power-ups kept - SMB3's suit is player 1's, issue #47) */
+        modes_keep();
+        uint8_t su = (uint8_t)suit_of_mode(R32(WP_CHAR_MODES + 4 * p1_char()));
+        S3W(SMB3_Player_Suit, su); S3W((uint16_t)(SMB3_World_Map_Power + S3(SMB3_Player_Current)), su);
+    }
     int rest = (int)R32(MOD_PY_REST); if (rest < 0) rest = 0;
     S3W(SMB3_Player_Lives, (uint8_t)(died == 2 ? 0 : died ? rest + 1 : rest));   /* (a death: SMB3 takes one itself - from 0, below zero: GAMEOVER, PRG030_9133) */
     S3W(SMB3_Map_ReturnStatus, (uint8_t)(died ? 1 : 0));
@@ -281,9 +307,10 @@ static int map_level_end(ppc_context *ctx, uint8_t *base, int died) {
         MP.next = MP_MAP; return stage_start_game(ctx, base);
     }
     S3W(SMB3_Player_Lives, (uint8_t)rest);
+    if (!died) S3W((uint16_t)(SMB3_World_Map_Power + S3(SMB3_Player_Current)), (uint8_t)suit_of_mode(R32(WP_CHAR_MODES + 4 * p1_char())));   /* (in case its exit didn't: player 1's) */
     if (!getenv("SMB3_MAP_NO_SAVE")) smb3_save_file(rt_smb3_file());   /* (the progress kept: NSMBW's pause menu in a stage has no Save) */
     MP.next = MP_MAP;
-    return stage_start_game(ctx, base);
+    {   int km = keep_modes; keep_modes = !died; int r = stage_start_game(ctx, base); keep_modes = km; return r; }
 }
 /* NSMBW's exit from a course asked on the map (its pause menu): the map again */
 static int map_again(ppc_context *ctx, uint8_t *base) {
@@ -305,7 +332,11 @@ static void map_enter_level(ppc_context *ctx, uint8_t *base) {
     keep_rest = 1;
     MP.next = MP_LEVEL;
     L.ok = 0;                                                            /* (level_load takes the level SMB3 has up) */
-    stage_start_game(ctx, base);
+    {   int su = S3((uint16_t)(SMB3_World_Map_Power + S3(SMB3_Player_Current))); uint32_t m, k = p1_char();   /* (SMB3's suit: player 1's, if not already - issue #47) */
+        if (su != suit_of_mode(R32(WP_CHAR_MODES + 4 * k)) && su > 0 && mode_of_suit(su, &m)) {
+            W32(WP_CHAR_MODES + 4 * k, m); rt_log("smb3", "map: SMB3's suit %d (World_Map_Power) - player 1 into the level as %s", su, pu_name(m)); }
+        rt_log("smb3", "map: into the level - player 1 %s (SMB3's suit %d)", pu_name(R32(WP_CHAR_MODES + 4 * k)), su); }
+    {   int km = keep_modes; keep_modes = 1; stage_start_game(ctx, base); keep_modes = km; }   /* (everyone's power-up as it was) */
 }
 
 /* ---- the map's pause menu: NSMBW's own world-map menu (dCourseSelectMenu_c, profile

@@ -1147,6 +1147,8 @@ static void objs_frame(void) {
             else { o->x = pp[n].x + hold_x[pp[n].flip ? 1 : 0]; o->y = pp[n].y + (pp[n].small ? 0x0F : 0x0D); }
             o->xvel = pp[n].xvel; o->yvel = pp[n].yvel;
             o->frame = 2;
+            if (o->timer3 < 0x60) o->timer4 = o->timer3 & 7;   /* (Object_DrawShelled's Object_SetShakeAwakeTimer: it shakes in the hands too - issue #50) */
+            if (getenv("SMB3_SHELL_LOG") && !(counter1 & 7)) rt_log("smb3", "shell: held by player %d, timer3 %02X timer4 %d", n + 1, o->timer3, o->timer4);
             if (!o->timer2) shell_hits(o, i);
             break; }
         case OS_KICKED: {                        /* ObjState_Kicked */
