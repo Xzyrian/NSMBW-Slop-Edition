@@ -108,6 +108,7 @@ int rt_setting(const char *key, int def);              /* game/settings.ini (key
 void rt_setting_set(const char *key, int val);          /* change + save */
 void plat_set_fullscreen(int on); int plat_get_fullscreen(void);
 void plat_set_window(int w, int h, int fixed);          /* client size, fixed (non-resizable) */
+int audio_master_volume(void); void audio_set_master_volume(int v);   /* (rt_audio.c: 0-100, live) */
 void gx_set_render_scale(int s);                        /* internal resolution, live */
 int gx_render_height(void);                             /* (the frame's height in pixels as rendered: 528 x render_scale; the software renderer 528) */
 /* in-game menus (rt_menu.c) */

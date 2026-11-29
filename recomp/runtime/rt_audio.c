@@ -229,6 +229,12 @@ static void ai_dma_done(ppc_context *ctx, uint8_t *base) {
     W32(S(AI_IN_CB), 0);
 }
 /* every poll: due DSP interrupts and audio blocks */
+static int master_volume = -1;                  /* (0-100; -1: not read yet) */
+int audio_master_volume(void) {
+    if (master_volume < 0) { master_volume = rt_setting("master_volume", 100); if (master_volume < 0) master_volume = 0; if (master_volume > 100) master_volume = 100; }
+    return master_volume;
+}
+void audio_set_master_volume(int v) { master_volume = v < 0 ? 0 : v > 100 ? 100 : v; }
 void audio_tick(void) {
     if (dsp_irq_at && rt_emu_ns() >= dsp_irq_at) { dsp_irq_at = 0; dsp_irq_now(); }
     /* the DMA runs continuously while on: the callback re-arming it only queues the next block, so
@@ -254,6 +260,8 @@ void audio_tick(void) {
         else if (smw_active()) smw_audio(pcm, (int)frames); /* SMW running: its sound (silent for now: smw_main.c) */
         else { int smb3_stage_audio(int16_t *lr, int n); smb3_stage_audio(pcm, (int)frames); }   /* (SMB3's map in a stage: its music instead of the course's) */
         sfx_mix(pcm, (int)frames);                           /* (our own sounds: rt_sfx.c) */
+        {   int v = audio_master_volume();                   /* (the master volume: Options, settings.ini master_volume 0-100) */
+            if (v < 100) for (uint32_t i = 0; i < 2 * frames; i++) pcm[i] = (int16_t)(pcm[i] * v / 100); }
         plat_audio_push(pcm, (int)frames);
         {   static FILE *dump; static int tried;                      /* (testing: RT_AUDIO_DUMP=file - what's heard, raw 32 kHz stereo s16) */
             if (!tried) { tried = 1; const char *e = getenv("RT_AUDIO_DUMP"); if (e) dump = fopen(e, "wb"); }

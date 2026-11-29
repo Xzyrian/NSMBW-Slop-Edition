@@ -6,6 +6,16 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (149) - Claude (instance 2): a master volume in the title's Options
+
+User: "add a master volume slider in the title screen settings".
+- Options has a "Master Volume" row (`rt_menu.c`): 0-100% in steps of 5 with Left / Right, shown as
+  a bar and a percentage. It applies live, Cancel puts it back, and Save writes `master_volume`
+  to settings.ini (default 100).
+- `rt_audio.c` scales everything heard by it, just before it goes to the PC: the game, SMB3's and
+  SMW's sound, and our own sounds.
+- Built (Linux, and a Windows compile check). Not yet looked at on screen.
+
 ## 2026-11-28 (148) - Claude (instance 2): SMB3 - brother fights end; auto scroll
 
 User: "put a pin in all of that, write it to a text file and we will revisit it" (`PINNED.txt` at

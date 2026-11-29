@@ -469,7 +469,7 @@ void hle_fn_2_14800(ppc_context *ctx, uint8_t *base) {
 static const int win_sizes43[][2] = {{0, 0}, {640, 480}, {960, 720}, {1280, 960}, {1600, 1200}, {1920, 1440}};
 static const int win_sizes169[][2] = {{0, 0}, {854, 480}, {1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}};
 #define NWIN (int)(sizeof win_sizes43 / sizeof *win_sizes43)
-typedef struct { int fullscreen, win, lock, scale, aspect, filter; } optset;
+typedef struct { int fullscreen, win, lock, scale, aspect, filter, volume; } optset;
 static optset snap, cur;
 #define win_sizes (cur.aspect ? win_sizes43 : win_sizes169)     /* sizes for the chosen aspect */
 static int win_index_of(int w, int h) { for (int i = 0; i < NWIN; i++) if ((win_sizes43[i][0] == w && win_sizes43[i][1] == h) || (win_sizes169[i][0] == w && win_sizes169[i][1] == h)) return i; return 0; }
@@ -481,6 +481,7 @@ static optset read_settings(void) {
     o.scale = rt_setting("render_scale", 2);
     o.aspect = rt_setting("aspect_4_3", 1);
     o.filter = rt_setting("texture_filter", 1);
+    o.volume = audio_master_volume();
     return o;
 }
 static void apply_live(const optset *o) {             /* what can change without a restart */
@@ -490,9 +491,10 @@ static void apply_live(const optset *o) {             /* what can change without
     plat_set_window(w, h, o->lock);
     gx_set_render_scale(o->scale);
     gx_set_filter(o->filter);
+    audio_set_master_volume(o->volume);
 }
 static int needs_restart(void) { return cur.aspect != snap.aspect; }
-enum { O_DISPLAY, O_WINDOW, O_LOCK, O_RES, O_FILTER, O_ASPECT, O_CONTROLS, O_ITEMS, O_CANCEL = O_ITEMS, O_SAVE };   /* last row: Cancel | Save */
+enum { O_DISPLAY, O_WINDOW, O_LOCK, O_RES, O_FILTER, O_ASPECT, O_VOLUME, O_CONTROLS, O_ITEMS, O_CANCEL = O_ITEMS, O_SAVE };   /* last row: Cancel | Save */
 static const char *filter_names[6] = {"Nearest", "Bilinear", "Anisotropic 2x", "Anisotropic 4x", "Anisotropic 8x", "Anisotropic 16x"};
 static void option_text(int i, char *label, char *value) {
     value[0] = 0;
@@ -504,6 +506,9 @@ static void option_text(int i, char *label, char *value) {
     case O_RES: strcpy(label, "Resolution"); sprintf(value, "%dx  %dx%d", cur.scale, 640 * cur.scale, 528 * cur.scale); break;
     case O_ASPECT: strcpy(label, "Aspect Ratio"); strcpy(value, cur.aspect ? "4:3" : "16:9"); break;
     case O_FILTER: strcpy(label, "Texture Filtering"); strcpy(value, filter_names[cur.filter < 0 || cur.filter > 5 ? 1 : cur.filter]); break;
+    case O_VOLUME: strcpy(label, "Master Volume");
+        {   int n = (cur.volume + 5) / 10; char bar[16]; for (int k = 0; k < 10; k++) bar[k] = k < n ? '|' : '.'; bar[10] = 0;
+            sprintf(value, "%s %3d%%", bar, cur.volume); } break;
     case O_CONTROLS: strcpy(label, "Controls"); break;
     }
 }
@@ -515,6 +520,7 @@ static void option_change(int i, int dir) {
     case O_RES: cur.scale += dir; if (cur.scale < 1) cur.scale = 4; if (cur.scale > 4) cur.scale = 1; break;
     case O_ASPECT: cur.aspect = !cur.aspect; break;
     case O_FILTER: cur.filter = (cur.filter + dir + 6) % 6; break;
+    case O_VOLUME: cur.volume += 5 * dir; if (cur.volume < 0) cur.volume = 0; if (cur.volume > 100) cur.volume = 100; break;
     default: return;
     }
     apply_live(&cur);
@@ -528,6 +534,7 @@ static void options_save(void) {
     rt_setting_set("render_scale", cur.scale);
     rt_setting_set("aspect_4_3", cur.aspect);
     rt_setting_set("texture_filter", cur.filter);
+    rt_setting_set("master_volume", cur.volume);
     rt_log("menu", "options: saved%s", needs_restart() ? ", restarting" : "");
     if (needs_restart()) plat_restart();
 }
@@ -1342,7 +1349,7 @@ void menu_draw(void) {
     } else if (tstate == T_OPTIONS) {
         /* below the title logo */
         float a = t;
-        float x = 70, y = 200, w = 500, h = 262;
+        float x = 70, y = 200, w = 500, h = 289;                        /* (8 rows + Cancel / Save) */
         ui_rect(x - 3, y - 3, w + 6, h + 6, with_alpha(0xF0C03000u, a));
         ui_rect(x, y, w, h, with_alpha(0x101828D8u, a * 0.85f));
         float row = 27, ty = y + 12, size = 21;
