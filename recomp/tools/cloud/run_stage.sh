@@ -7,6 +7,7 @@ B=/tmp/btn.$$; F=/tmp/frame.$$; echo 0 > $B
 cd /home/claude/w/recomp
 [ -z "$MAP" ] && export SMB3_STAGE_NO_MAP=1
 [ -z "$SAVE" ] && export SMB3_MAP_NO_SAVE=1
+export RT_UPDATE=0   # (no update check in tests: an update would install over the test copy and restart it)
 RT_DUMP_REQ=/tmp/dumpreq.$$ RT_AUTOPRESS_FILE=$B RT_FRAME_FILE=$F RT_DUMP_DIR=$D RT_DUMP_FROM=${FROM:-2500} RT_DUMP_EVERY=${EVERY:-30} \
 timeout ${TMO:-1500} stdbuf -oL -eL /home/claude/nsmbw_linux . /home/claude/w/game/disc > $LOG 2>&1 &
 EMU=$!

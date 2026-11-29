@@ -6,6 +6,30 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (164) - Claude (instance 2): #44 - the momentum kept, the pose facing the camera
+
+User: the goal box still stopped Mario's physics (moving into it, he stopped and fell straight
+down - he should land, then go to his spot); and he played the pose at once, facing the way he
+walked (he should wait till he stands still on the ground at his spot, and face the camera).
+- **The momentum:** the control demo had started at the touch, and its walk in the air
+  (StateID_DemoControl's walk: the Fall state from the air) stopped him dead. Now at the touch
+  only the input goes off - dPlayerInput_c::setFlag(7), the forced buttons only (none), the
+  control demo's own input mode; the NES characters read the same buttons - and the control
+  demo starts when he is on the ground (mNowBgCross foot). In the air he goes on by his own
+  momentum, lands, and then walks to his spot.
+- **Facing the camera, standing still:** at the spot, status 99 each frame - Walk's wait turns
+  mAngle.y to 0, the camera (walkAction_Wait: sLib::chaseAngle 1024 a frame) - and the pose
+  starts only when every player has stood GOAL_STILL_FRAMES (8) on the ground in Walk's wait
+  action, speed 0, facing the camera (|mAngle.y| < 0x200). Status 99 is cleared for the walk
+  off. (The pose animation itself turns him about once and ends facing the camera.)
+- Tests: `RT_UPDATE=0` in run_stage.sh now (tools/cloud too) - a test run had downloaded
+  version 0.1.68 and restarted into it, which ends the run; the staged update was moved aside.
+- Tested (1-1, the card taken in a running jump: "10:0 25:204 20:304 ..."): in the air x on at
+  about 3 a frame, rising and falling, landed, then walked to the spot; turned to the camera,
+  stood still, posed (131 frames), walked off. Frames 694-703 facing the camera before the pose.
+  SMB3 Mario (retro_mario = 3) the same jump: on in the air (x about 4 a frame), then ran off once
+  he landed.
+
 ## 2026-11-29 (163) - Claude (instance 2): #44 - NSMBW's own goal pose, and the physics kept
 
 User: the NSMBW characters didn't play their goal animation (the one after reaching the

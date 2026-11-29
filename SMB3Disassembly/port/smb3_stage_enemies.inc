@@ -602,9 +602,11 @@ static void objs_fireballs(void) {
 static int goal_stop_timer(void) { return goal.phase != 0; }
 /* The players at the goal (issue #15; CHARACTERS_AND_GAMES.md rule 1: the goal sequence is the
    character's): once the card is taken, every player in play comes under NSMBW's control demo
-   (daPlBase_c::startControlDemo - StateID_DemoControl, or flag 113 until it can: in the air it
-   lands first), so no one is steered any more. The control demo walks by the player's own
-   states (Walk, Fall), so its physics go on. An NSMBW character strikes NSMBW's own goal pose
+   (daPlBase_c::startControlDemo - StateID_DemoControl), so no one is steered any more. At the
+   touch only the input goes off (dPlayerInput_c flag 7: the forced buttons only, none); the
+   demo starts once the player is on the ground - in the air it goes on by its own momentum and
+   lands (the demo's walk from the air stopped it dead and dropped it). The control demo walks
+   by the player's own states (Walk, Fall), so its physics go on. An NSMBW character strikes NSMBW's own goal pose
    at its spot - the one after the flagpole (dAcPy_c's, at vtable 644: goal_puton_cap). NES
    characters run off (issue #32). The stage starting again (the map, or 1-1) ends the demo. */
 #define A_START_CONTROL_DEMO 0x80051E70u         /* daPlBase_c::startControlDemo */
@@ -616,13 +618,22 @@ static int goal_stop_timer(void) { return goal.phase != 0; }
 #define A_STATE_WALK         0x8035425Cu
 #define PL_WALK_ACTION       5284                /* (the Walk state's action: 0 waiting, 1 moving) */
 #define PL_SPEED_F_          268                 /* (mSpeedF) */
+#define A_INPUT_SET_FLAG     0x8005E3B0u         /* dPlayerInput_c::setFlag(Flags) */
+#define PL_KEY_              3748                /* (dAcPyKey_c mKey: the player's dPlayerInput_c) */
+#define PI_FORCED_ONLY       7                   /* (its flag 7: the buttons only the forced ones - the control demo's own) */
+#define A_CLEAR_FLAG_        0x80056CB0u
+#define PL_FLAG_FACE_CAMERA  99                  /* (Walk's wait turns mAngle.y to 0 - the camera - while set: walkAction_Wait) */
+#define PL_ANGLE_Y           258                 /* (mAngle.y, s16: 0 = facing the camera) */
+#define GOAL_STILL_FRAMES    8
 #define PL_KIME_STATE        1008                /* (its progress: 0 = to start) */
 #define PL_FLAG_KIME         108                 /* (posing: cleared by it at the end) */
 /* the players at the goal (issue #44, the user's spec):
    - NSMBW characters each walk to a spot under the card (NSMBW's control demo walk,
      daPlBase_c::setControlDemoWalk): one player under its middle; more spaced GOAL_SPOT_GAP
      apart, centred, player 1 leftmost;
-   - once all are there and standing still (Walk's wait action) they pose together - NSMBW's
+   - at its spot each turns to the camera (status 99: Walk's wait turns mAngle.y to 0); once
+     all have stood still there GOAL_STILL_FRAMES (on the ground, Walk's wait action, facing
+     the camera) they pose together - NSMBW's
      pose after the flagpole, by power-up, with the voice - and once every pose is done they
      walk off to the right, past the screen. Over the pose no other animation is let through
      (goal_blocks_anim, from smb3_stage_anim): the player stays in its Walk state for the
@@ -645,7 +656,7 @@ enum { GS_DEMO, GS_WALK, GS_THERE, GS_POSE, GS_OFF };
 static uint8_t goal_st[8];
 static uint32_t goal_pl[8];                       /* (the players at the touch: under the demo they may not count as in play - pp[].on) */
 static float goal_spot[8];
-static int goal_t, goal_pose_t, goal_seq_done; static uint8_t goal_posed[8]; static uint32_t goal_kime[8];
+static int goal_t, goal_pose_t, goal_seq_done; static uint8_t goal_posed[8], goal_inoff[8], goal_still[8]; static uint32_t goal_kime[8];
 static int goal_blocks_anim(uint32_t mdl, uint32_t id, uint32_t lr) {
     if (!mdl || !goal_pose_t || goal_seq_done || (lr >= 0x80140300u && lr < 0x80140590u)) return 0;   /* (the pose routine's own: goal_puton_cap, PL_, P_) */
     for (int n = 0; n < 8; n++) {
@@ -666,6 +677,7 @@ static void goal_walk(uint32_t pl, float x) {
 static void goal_players(int start) {
     if (start) {
         memset(goal_st, GS_DEMO, sizeof goal_st); goal_t = 0; goal_pose_t = 0; goal_seq_done = 0;
+        memset(goal_inoff, 0, sizeof goal_inoff); memset(goal_still, 0, sizeof goal_still);
         for (int n = 0; n < 8; n++) goal_pl[n] = pp[n].on ? pp[n].pl : 0;
         int m = 0, k = 0; for (int n = 0; n < 8; n++) if (pp[n].on && pp[n].pl && !retro_is_player(pp[n].pl)) m++;
         for (int n = 0; n < 8; n++) if (pp[n].on && pp[n].pl && !retro_is_player(pp[n].pl)) { goal_spot[n] = goal_card_x + ((float)k - (float)(m - 1) * 0.5f) * GOAL_SPOT_GAP; k++; }
@@ -676,6 +688,13 @@ static void goal_players(int start) {
         uint32_t pl = goal_pl[n]; if (!pl) continue;
         switch (goal_st[n]) {
         case GS_DEMO:
+            if (!goal_inoff[n]) { gcall(blk_ctx, blk_base, A_INPUT_SET_FLAG, 2, pl + PL_KEY_, PI_FORCED_ONLY); goal_inoff[n] = 1; }
+            /* (the input off at once - only forced buttons, none: no one steers. The control demo
+               waits for the ground: in the air the player goes on by its own momentum and lands -
+               the demo's walk from the air would stop it and drop it) */
+            if (!(R32(pl + PL_BG_CROSS1) & 1)) { any = 1; if (!retro_is_player(pl)) all_there = 0;
+                if (getenv("SMB3_GOAL_LOG")) rt_log("smb3", "goal: player %d in the air: x %.1f y %.1f vx %.2f", n + 1, RF(pl + PL_POS) - L.lx, RF(pl + PL_POS + 4), RF(pl + PL_SPEED_F_));
+                continue; }
             gcall(blk_ctx, blk_base, A_START_CONTROL_DEMO, 1, pl);       /* (again each frame until it holds: harmless once in) */
             if (getenv("SMB3_GOAL_LOG")) { rt_log("smb3", "goal: player %d waits for control: x %.1f y %.1f ready %d", n + 1, RF(pl + PL_POS) - L.lx, RF(pl + PL_POS + 4), gcall(blk_ctx, blk_base, A_CONTROL_READY, 1, pl));
                 static int dumped; if (!dumped) { dumped = 1; char b[400]; int k = 0; for (int i = 0; i < 48; i += 4) k += snprintf(b + k, sizeof b - k, "%08X ", R32(0x80354BECu + i)); rt_log("smb3", "goal: control state id: %s", b); } }
@@ -695,10 +714,19 @@ static void goal_players(int start) {
             if (R8(pl + PL_DEMO_STATE_U8) == 0) { goal_st[n] = GS_THERE; rt_log("smb3", "goal: player %d at its spot", n + 1); }
             else all_there = 0;
             break;
-        case GS_THERE: any = 1;                                          /* (the pose waits for Walk's wait action: stopping starts it, with the wait animation) */
-            if (!(R32(pl + PL_WALK_STATE) == A_STATE_WALK && R32(pl + PL_WALK_ACTION) == 0 && RF(pl + PL_SPEED_F_) == 0.0f)) all_there = 0;
+        case GS_THERE: any = 1;
+            /* (turned to the camera - status 99: Walk's wait turns mAngle.y to 0 - and the pose
+               waits till it has stood still there, on the ground, GOAL_STILL_FRAMES: stopping
+               starts Walk's wait action, with the wait animation) */
+            gcall(blk_ctx, blk_base, A_SET_FLAG, 2, pl, PL_FLAG_FACE_CAMERA);
+            {   int16_t ang = (int16_t)R16(pl + PL_ANGLE_Y);
+                int still = (R32(pl + PL_BG_CROSS1) & 1) && R32(pl + PL_WALK_STATE) == A_STATE_WALK && R32(pl + PL_WALK_ACTION) == 0
+                            && RF(pl + PL_SPEED_F_) == 0.0f && ang > -0x200 && ang < 0x200;
+                goal_still[n] = still ? goal_still[n] + 1 : 0;
+                if (goal_still[n] < GOAL_STILL_FRAMES) all_there = 0; }
             break;
         case GS_POSE: any = 1;                                           /* (NSMBW's own goal pose, each frame till it's done - issue #44) */
+            gcall(blk_ctx, blk_base, A_SET_FLAG, 2, pl, PL_FLAG_FACE_CAMERA);
             if (!goal_posed[n]) {                                        /* (its progress kept apart: +1008 is the states' shared substate - the
                                                                             Wait state under the demo would start it over) */
                 uint32_t f = R32(R32(pl + 96) + PL_VT_KIME_POSE), keep = R32(pl + PL_KIME_STATE);
@@ -729,7 +757,9 @@ static void goal_players(int start) {
         goal_pose_t = 1; rt_log("smb3", "goal: everyone at their spots - the pose");
     } else if (goal_pose_t && !goal_seq_done && (++goal_pose_t > GOAL_POSE_FRAMES || goal_all_posed())) {   /* (then off to the right) */
         uint32_t bg = R32(BG_PARAM_P); float r = bg ? RF(bg + 56) + RF(bg + 64) - L.lx : goal_card_x + 400.0f;
-        for (int n = 0; n < 8; n++) if (goal_st[n] == GS_POSE && goal_pl[n]) { goal_walk(goal_pl[n], r + 64.0f + 24.0f * (float)n); goal_st[n] = GS_OFF; }
+        for (int n = 0; n < 8; n++) if (goal_st[n] == GS_POSE && goal_pl[n]) {
+            gcall(blk_ctx, blk_base, A_CLEAR_FLAG_, 2, goal_pl[n], PL_FLAG_FACE_CAMERA);
+            goal_walk(goal_pl[n], r + 64.0f + 24.0f * (float)n); goal_st[n] = GS_OFF; }
         goal_seq_done = 1; rt_log("smb3", "goal: off to the right");
     }
     if (goal_t > GOAL_SEQ_MAX && !goal_seq_done) { goal_seq_done = 1; rt_log("smb3", "goal: the sequence ran long - the level ends anyway"); }
