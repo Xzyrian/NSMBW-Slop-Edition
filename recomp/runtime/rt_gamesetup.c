@@ -691,9 +691,34 @@ static int np_leave(ppc_context *ctx, uint8_t *base, uint32_t np, int on_button,
     return 1;
 }
 
+/* RT_BTN_TRACE: each player's remote as the game has it at the character select (its
+   dRemoconMng_c connection: state, extension; its dGameKey core: type, buttons; its card's state),
+   logged when it changes - why a remote's 2 doesn't bring its card */
+static void np_trace(ppc_context *ctx, uint8_t *base, uint32_t np) {
+    static int tr = -1; if (tr < 0) tr = getenv("RT_BTN_TRACE") != NULL;
+    if (!tr) return;
+    static char last[8][200];
+    uint32_t rm = R32(G_REMOCON_MNG), gk = R32(G_GAME_KEY), cnt = R32(np + NP_PLAYER_COUNT); if (cnt > 8) cnt = 8;
+    for (uint32_t p = 0; p < 8; p++) {
+        uint32_t con = rm ? R32(rm + 4 + 4 * p) : 0, core = gk ? R32(gk + 4 + 4 * p) : 0;
+        char cs[64] = "-";
+        for (uint32_t cc = 0; cc < cnt; cc++) {
+            uint32_t b = R32(np + NP_CC_BASE + 4 * cc);
+            if (!b || R32(b + 0x2D8) != p) continue;
+            uint32_t st = state_id(ctx, base, b + CB_STATE), nm = st ? R32(st + 4) : 0; int i = 0;
+            if (nm >= 0x80000000u && nm < 0x81800000u) { const char *u; char t[96]; for (i = 0; i < 95 && R8(nm + i); i++) t[i] = (char)R8(nm + i); t[i] = 0;
+                u = strstr(t, "StateID_"); snprintf(cs, sizeof cs, "%s", u ? u + 8 : t); }
+        }
+        char now[200];
+        snprintf(now, sizeof now, "con %08X state %u ext %u | core type %u held %05X trig %05X | card %s",
+                 con, con ? R32(con + 12) : 0, con ? R32(con + 16) : 0, core ? R32(core + 8) : 0, core ? R32(core + 24) : 0, core ? R32(core + 28) : 0, cs);
+        if (strcmp(now, last[p])) { snprintf(last[p], sizeof last[p], "%s", now); rt_log("np", "player %u: %s (frame %llu)", p + 1, now, (unsigned long long)g_frames_presented); }
+    }
+}
 /* executeState_NowEntrantRecruit: players pick their characters */
 void hle_mod_fn_2_33DA0(ppc_context *ctx, uint8_t *base) {
     uint32_t np = ctx->r[3];
+    np_trace(ctx, base, np);
     /* a Classic Controller can be split from its remote with - (module feature) */
     uint32_t rm = R32(G_REMOCON_MNG);
     for (uint32_t plr = 0; plr < 8; plr++) {

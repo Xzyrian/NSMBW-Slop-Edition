@@ -128,6 +128,11 @@ static void real_pump(wm_t *w) {
         if (w->npend == 64) { memmove(w->pend, w->pend + 1, sizeof w->pend[0] * 63); memmove(w->pend_len, w->pend_len + 1, sizeof w->pend_len[0] * 63); w->npend--; }
         memcpy(w->pend[w->npend], r, n); w->pend_len[w->npend++] = n;
         if (has_buttons(r, n)) w->real_btn = (r[1] & 0x1F) | ((uint32_t)(r[2] & 0x9F) << 8);
+        {   static int tr = -1; if (tr < 0) tr = getenv("RT_BTN_TRACE") != NULL;   /* (the real remote's reports: their ids, when the id or buttons change) */
+            static uint8_t lid[8]; static uint32_t lb[8];
+            if (tr && w->idx >= 0 && w->idx < 8 && (r[0] != lid[w->idx] || (has_buttons(r, n) && w->real_btn != lb[w->idx]))) {
+                lid[w->idx] = r[0]; lb[w->idx] = w->real_btn;
+                rt_log("wm", "remote %d: report %02X (%d bytes) buttons %04X, inflight %d, queued %d, mode %02X (frame %llu)", w->idx, r[0], n, w->real_btn, w->inflight, w->npend, w->report_mode, (unsigned long long)g_frames_presented); } }
     }
     w->game_btn = remotes_game_buttons(w->idx, w->real_btn);    /* (+ the keyboard if it's this player's; our menus) */
     while (w->npend && w->inflight <= 2) {
