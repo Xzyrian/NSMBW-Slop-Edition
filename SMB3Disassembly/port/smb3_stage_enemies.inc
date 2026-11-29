@@ -586,18 +586,74 @@ static int goal_stop_timer(void) { return goal.phase != 0; }
 #define A_CONTROL_READY      0x80052030u         /* daPlBase_c::isReadyForDemoControlAction */
 #define A_ANIME_PLAY_ID      0x80052170u         /* daPlBase_c::setAnimePlayWithAnimID(int) */
 #define PL_ANM_GOAL_POSE     87                  /* (goal_pose: the 88th name of the animation table at 0x802F1350) */
-static uint8_t goal_posed[8];
+/* the players at the goal (issue #44, the user's spec):
+   - NSMBW characters each walk to a spot under the card (NSMBW's control demo walk,
+     daPlBase_c::setControlDemoWalk): one player under its middle; more spaced GOAL_SPOT_GAP
+     apart, centred, player 1 leftmost;
+   - once all are there they pose together (goal_pose), then walk off to the right, past the
+     screen;
+   - NES characters only stop (their walk off screen: issue #32).
+   The level's end (EndLevelCard_Exit) waits for the walk off to start (goal_seq_done), at most
+   GOAL_SEQ_MAX frames from the touch. A spot in a wall or over a pit: the demo walk's own
+   10-second limit puts them there. */
+#define A_DEMO_WALK      0x80052080u             /* daPlBase_c::setControlDemoWalk(float *x, float *speed) (moveInDirection) */
+#define PL_DEMO_STATE_U8 1012                    /* (mDemoState: 1 walking to the target, 0 there) */
+#define PL_DEMO_TARGET   1104                    /* (mControlDemoTargetPos.x: its own field passed as the pointer) */
+#define PL_DEMO_SPEEDF   1116                    /* (mControlDemoSpeedF: the speed's pointer the same way) */
+#define GOAL_SPOT_GAP    24.0f                   /* (between the spots: a little more than a player's width) */
+#define GOAL_WALK_SPEED  1.25f
+#define GOAL_POSE_FRAMES 100                     /* (the pose held before the walk off) */
+#define GOAL_SEQ_MAX     600
+enum { GS_DEMO, GS_WALK, GS_THERE, GS_POSE, GS_OFF, GS_NES };
+static uint8_t goal_st[8];
+static uint32_t goal_pl[8];                       /* (the players at the touch: under the demo they may not count as in play - pp[].on) */
+static float goal_spot[8];
+static int goal_t, goal_pose_t, goal_seq_done;
+static float goal_card_x;                        /* (the card's middle, level x, at the touch) */
+static void goal_walk(uint32_t pl, float x) {
+    W32(pl + PL_DEMO_TARGET, fbits(x + L.lx)); W32(pl + PL_DEMO_SPEEDF, fbits(GOAL_WALK_SPEED));
+    gcall(blk_ctx, blk_base, A_DEMO_WALK, 3, pl, pl + PL_DEMO_TARGET, pl + PL_DEMO_SPEEDF);
+}
 static void goal_players(int start) {
-    for (int n = 0; n < 8; n++) {
-        if (start) goal_posed[n] = 0;
-        if (!pp[n].on || !pp[n].pl || goal_posed[n]) continue;
-        uint32_t pl = pp[n].pl;
-        gcall(blk_ctx, blk_base, A_START_CONTROL_DEMO, 1, pl);           /* (again each frame until it holds: harmless once in) */
-        if (!gcall(blk_ctx, blk_base, A_CONTROL_READY, 1, pl)) continue;
-        if (!retro_is_player(pl)) gcall(blk_ctx, blk_base, A_ANIME_PLAY_ID, 2, pl, PL_ANM_GOAL_POSE);
-        goal_posed[n] = 1;
-        rt_log("smb3", "goal: player %d stops%s", n + 1, retro_is_player(pl) ? "" : ", NSMBW's goal pose");
+    if (start) {
+        memset(goal_st, GS_DEMO, sizeof goal_st); goal_t = 0; goal_pose_t = 0; goal_seq_done = 0;
+        for (int n = 0; n < 8; n++) goal_pl[n] = pp[n].on ? pp[n].pl : 0;
+        int m = 0, k = 0; for (int n = 0; n < 8; n++) if (pp[n].on && pp[n].pl && !retro_is_player(pp[n].pl)) m++;
+        for (int n = 0; n < 8; n++) if (pp[n].on && pp[n].pl && !retro_is_player(pp[n].pl)) { goal_spot[n] = goal_card_x + ((float)k - (float)(m - 1) * 0.5f) * GOAL_SPOT_GAP; k++; }
     }
+    goal_t++;
+    int all_there = 1, any = 0;
+    for (int n = 0; n < 8; n++) {
+        uint32_t pl = goal_pl[n]; if (!pl) continue;
+        switch (goal_st[n]) {
+        case GS_DEMO:
+            gcall(blk_ctx, blk_base, A_START_CONTROL_DEMO, 1, pl);       /* (again each frame until it holds: harmless once in) */
+            if (!gcall(blk_ctx, blk_base, A_CONTROL_READY, 1, pl)) { if (!retro_is_player(pl)) { all_there = 0; any = 1; } continue; }
+            if (retro_is_player(pl)) { goal_st[n] = GS_NES; rt_log("smb3", "goal: player %d stops", n + 1); continue; }
+            goal_walk(pl, goal_spot[n]); goal_st[n] = GS_WALK;
+            rt_log("smb3", "goal: player %d walks to its spot (%.0f)", n + 1, goal_spot[n]);
+            all_there = 0; any = 1; break;
+        case GS_WALK:
+            any = 1;
+            if (getenv("SMB3_GOAL_LOG")) rt_log("smb3", "goal: player %d x %.1f, demo state %d, target %.1f", n + 1, RF(pl + PL_POS) - L.lx, R8(pl + PL_DEMO_STATE_U8), RF(pl + PL_DEMO_TARGET) - L.lx);
+            if (R8(pl + PL_DEMO_STATE_U8) == 0) { goal_st[n] = GS_THERE; rt_log("smb3", "goal: player %d at its spot", n + 1); }
+            else all_there = 0;
+            break;
+        case GS_THERE: any = 1; break;
+        case GS_POSE: case GS_OFF: any = 1; break;
+        }
+    }
+    if (!any) { goal_seq_done = 1; return; }                             /* (only NES characters, or no one) */
+    int posing = 0; for (int n = 0; n < 8; n++) if (goal_st[n] == GS_POSE) posing = 1;
+    if (all_there && !posing && !goal_pose_t) {                          /* (everyone there: the pose, together) */
+        for (int n = 0; n < 8; n++) if (goal_st[n] == GS_THERE && goal_pl[n]) { gcall(blk_ctx, blk_base, A_ANIME_PLAY_ID, 2, goal_pl[n], PL_ANM_GOAL_POSE); goal_st[n] = GS_POSE; }
+        goal_pose_t = 1; rt_log("smb3", "goal: everyone at their spots - the pose");
+    } else if (goal_pose_t && ++goal_pose_t > GOAL_POSE_FRAMES && !goal_seq_done) {   /* (then off to the right) */
+        uint32_t bg = R32(BG_PARAM_P); float r = bg ? RF(bg + 56) + RF(bg + 64) - L.lx : goal_card_x + 400.0f;
+        for (int n = 0; n < 8; n++) if (goal_st[n] == GS_POSE && goal_pl[n]) { goal_walk(goal_pl[n], r + 64.0f + 24.0f * (float)n); goal_st[n] = GS_OFF; }
+        goal_seq_done = 1; rt_log("smb3", "goal: off to the right");
+    }
+    if (goal_t > GOAL_SEQ_MAX && !goal_seq_done) { goal_seq_done = 1; rt_log("smb3", "goal: the sequence ran long - the level ends anyway"); }
 }
 /* DoTimeBonus (prg000): each frame, while a digit is left - 10 seconds off for 500 points while
    the hundreds or tens remain, then a second for 50 (TimeBonus_Score 50, 5: in tens). 1 while
@@ -632,6 +688,7 @@ static void goal_take(obj_t *o, int n) {
         if (pp[k].pl) gcall(blk_ctx, blk_base, A_END_STAR, 1, pp[k].pl);   /* (Player_StarInv 0: NSMBW's endStar - its own goal does the same, daPlBase_c::initDemoGoalBase) */
     }
     if (PS.cnt) { PS.cnt = 0; pswitch_swap(0); }                         /* (Level_PSwitchCnt 0: the coins and bricks back) */
+    goal_card_x = (float)o->x + 8.0f;                                     /* (the players' spots: under it - issue #44) */
     goal.kind = o->frame % 3 + 1; goal.phase = 1; goal.msg = 0;
     o->xvel = -1; o->yvel = -0x28; o->var4 = 4;
     int k = 0; while (k < 3 && SG.cards[k]) k++; if (k < 3) SG.cards[k] = goal.kind;   /* Player_GetCard */
@@ -671,7 +728,7 @@ static int goal_card(obj_t *o, int self) {      /* 1: the level starts over (sto
         o->var4 = 7; o->timer = 0x60;
         return 0;
     }
-    if (o->var4 == 7 && !o->timer) {             /* EndLevelCard_Exit */
+    if (o->var4 == 7 && !o->timer && goal_seq_done) {   /* EndLevelCard_Exit (once the players are walking off: issue #44) */
         o->var4 = 8;                             /* (once: the old stage runs on through NSMBW's wipe - its exit must not come again each frame) */
         goal.phase = 0; goal.msg = 0; goal.hold = 1;                   /* (the clock is at 0 now: NSMBW's must not run out while the wipe goes - a time-up death) */
         for (int i = 0; i < 8; i++) kept_rest[i] = (int)R32(MOD_PY_REST + 4 * (uint32_t)i);   /* (a clear costs no life: NSMBW's restart would) */

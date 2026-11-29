@@ -6,6 +6,29 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (159) - Claude (instance 2): SMB3 goal - NSMBW characters walk to spots, pose together, walk off (issue #44, branch claude/issue-44)
+
+User: "can you begin implementing #44". `goal_players` (`smb3_stage_enemies.inc`):
+- At the card's touch each NSMBW character in play gets a spot under the card: one player under
+  its middle; more spaced 24 apart (GOAL_SPOT_GAP, a little more than a player's width), centred,
+  player 1 leftmost.
+- Each walks there under NSMBW's control demo (`daPlBase_c::setControlDemoWalk`, 0x80052080, at
+  1.25 a frame - its target and speed passed as pointers to its own mControlDemoTargetPos /
+  mControlDemoSpeedF). A spot in a wall or over a pit: the demo walk's own 10-second limit puts
+  them there.
+- Once everyone is there, all play goal_pose together; 100 frames later all walk off to the right,
+  past the screen.
+- NES characters only stop, as before (their walk off: #32).
+- EndLevelCard_Exit waits for the walk off to start (at most 600 frames from the touch), so the
+  sequence isn't cut by the level's end.
+- The players are those in play at the touch (`goal_pl`): under the demo `pp[].on` may not count
+  them.
+- Tested (1-1, SMB3_STAGE_TEST_X=160, SMB3_STAGE_TEST_CARD; SMB3_GOAL_LOG traces the walk):
+  - player 1 walks 127 units to under the card and arrives (demo state 0);
+  - he poses, then walks off to the right before the wipe.
+  - Not run with several players.
+- To decide (from the issue): the spacing (24 for now); what happens over a pit.
+
 ## 2026-11-29 (158) - Claude (instance 2): SMW issues #67, #68 (branch claude/issues-batch-4)
 
 - #68: entering Yoshi's Island 2 (or any level after a goal) sent the player straight back to
