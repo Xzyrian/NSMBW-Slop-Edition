@@ -25,11 +25,13 @@ RT_STATE_FILE                                   /* (this file's variables are pa
 #define OT_PROPORTION_C     0x24C         /* N_proportionC */
 #define OT_CREATED          0x274         /* m_created, then m_visible */
 
+static int leaving;                              /* (the title's press taken: below) */
 static void pane_hide(uint32_t p) { if (p) W8(p + 0xBB, R8(p + 0xBB) & ~1); }
 
 /* create */
 void hle_mod_fn_2_144E0(ppc_context *ctx, uint8_t *base) {
     uint32_t self = ctx->r[3];
+    leaving = 0;                                                          /* (a new title) */
     if (R8(self + OT_CREATED)) { ctx->r[3] = 1; return; }                 /* SUCCEEDED */
     if (!rt_gcall(ctx, base, A_CREATE_LAYOUT, 1, self)) { ctx->r[3] = 0; return; }   /* NOT_READY */
     W16(self + OT_CREATED, 0x0101);                                       /* m_created = m_visible = true */
@@ -45,9 +47,15 @@ void hle_mod_fn_2_144E0(ppc_context *ctx, uint8_t *base) {
     ctx->r[3] = 1;
 }
 
+/* the title is on its way out to the setup screens (its press was taken): rt_menu.c's "back
+   at the title" mustn't take that for a player coming back - the title stays up through its exit
+   animation, the fade and the next scene's loading (with big model files that can be well past
+   a second), and the mode chosen there (multiplayer) was being dropped to singleplayer */
+int title_leaving(void) { return leaving; }
 /* executeState_PressButtonExitAnimeEndWait: 2 was pressed on the title */
 void hle_mod_fn_2_14BD0(ppc_context *ctx, uint8_t *base) {
     uint32_t self = ctx->r[3];
+    leaving = 1;
     if (R32(G_GAME_MODE) == 2) {
         if (rt_gcall(ctx, base, A_IS_ANIM_ON, 2, self + OT_LAYOUT, (uint32_t)-1)) return;
         rt_gcall(ctx, base, A_SET_NEXT_SCENE, 4, SCENE_GAME_SETUP, 0, 0, FADER_TITLE_EXIT);

@@ -354,7 +354,13 @@ static int gc_present(int port) {
    GC buttons (A 0100, B 0200, X 0400, Y 0800, Start 1000, Z 0010, pad 0001-0008) */
 static int gc_test_state(int port, uint8_t s[8]) {
     static const char *spec; static int init_t;
-    if (!init_t) { init_t = 1; spec = getenv("RT_GC_TEST"); }
+    static const char *gcf;
+    if (!init_t) { init_t = 1; spec = getenv("RT_GC_TEST"); gcf = getenv("RT_GC_FILE"); }
+    if (gcf && *gcf && port == 0) {             /* RT_GC_FILE=path: the GC buttons (hex) in that file, read each frame (a test driver writes it) */
+        uint32_t b = 0; FILE *f = fopen(gcf, "r"); if (f) { if (fscanf(f, "%x", &b) != 1) b = 0; fclose(f); }
+        s[0] = (uint8_t)(b >> 8); s[1] = (uint8_t)b; s[2] = s[3] = s[4] = s[5] = 0x80; s[6] = s[7] = 0x1F;
+        return 1;
+    }
     if (!spec || port != 0) return 0;
     uint32_t b = 0; const char *p = spec;
     while (*p) {

@@ -6,6 +6,31 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (166) - Claude (instance 2): Multiplayer came up as singleplayer
+
+User: multiplayer no longer loads all players in the character select, and pressing 2 doesn't
+open a player slot.
+- **Cause:** after Multiplayer > Who's playing? > Local, rt_menu.c replays "2" to the game's
+  title for up to 4 s and lets it leave for the setup screens. Its "back at the title" check
+  (the mode dropped if the title is up 60 frames with no menu of ours) also fired while the title
+  was *leaving*: after the replay ended, the title stays up through its exit animation, the fade
+  and the setup scene's loading - with the character model files (packs, Rosalina/Daisy, the
+  Frog...) that can be well over a second. Multiplayer was dropped to singleplayer: Game Select
+  (singleplayer), a one-player character select - no other cards, no "2 Join". Old code; what
+  set it off is how long the title now takes to leave.
+- **Fix:** rt_title.c marks the title as leaving once its press is taken
+  (executeState_PressButtonExitAnimeEndWait; cleared when a title is created again);
+  rt_menu.c's "back at the title" doesn't count while it is leaving.
+- Tested (cloud, character pack "spunch" and the others in mod/characters, as on the user's PC):
+  Multiplayer > Who's playing? (P1 Guest) > Local: before, "back at the title (frame 2692)",
+  Game Select (singleplayer), "character select (1 players)"; now Game Select (multiplayer),
+  the File Select, "character select (8 players)" - the eight cards, "2 Join" on each (frame
+  dump). A second player joining wasn't run (the cloud has one controller).
+- Test tools: `RT_GC_FILE=path` - a GameCube controller in port 0 with the buttons in that file
+  (rt_remotes.c; empty: none); tools/cloud/drive_mp.py + run_mp.sh drive Multiplayer > Who's
+  playing? > Local > the character select (GC=1: the GC joins too - note it reaches the game
+  past our menus); drive.py `TITLE_DELAY` waits on the title's list. run_stage.sh: RT_UPDATE=0.
+
 ## 2026-11-29 (165) - Claude (instance 2): #44 - no turn the moment he lands
 
 User: he turned around instantly when he touched the ground - make it feel more natural.

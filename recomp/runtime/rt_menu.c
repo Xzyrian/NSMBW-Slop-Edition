@@ -595,7 +595,8 @@ static uint32_t filter_buttons(uint32_t b) {
     int scene = R16(G_NOW_SCENE);
     {   /* back at the title (for a second: it shows a few more frames while the game leaves it) */
         static uint64_t live_since;
-        if (title_live() && !inject_until && tstate == T_IDLE) { if (!live_since) live_since = g_frames_presented; }
+        int title_leaving(void);                        /* (rt_title.c: its press taken - on its way to the setup screens) */
+        if (title_live() && !inject_until && tstate == T_IDLE && !title_leaving()) { if (!live_since) live_since = g_frames_presented; }
         else live_since = 0;
         if (live_since && g_frames_presented - live_since > 60 && (play_mode || online_play)) {
             rt_log("menu", "back at the title (frame %llu)", (unsigned long long)g_frames_presented); play_mode = 0; online_play = 0; } }

@@ -13,7 +13,9 @@ while True:
     try: txt = open(log, errors="replace").read()
     except FileNotFoundError: txt = ""
     if "Game Select (singleplayer)" in txt: break
-    if "PressButtonExitWait" in txt: press(0x100, 1, 4)
+    if "PressButtonExitWait" in txt:
+        press(0x100, 1, 4)
+        if os.environ.get("TITLE_DELAY") and "tdemo] camera runs on" in open(log, errors="replace").read(): time.sleep(float(os.environ["TITLE_DELAY"]))   # (testing: wait on the title's list)
     else: time.sleep(1)
 print("title done", flush=True)
 steps = [ ("Game Select (singleplayer)", [None] + [0x4] * int(os.environ.get("GAME_DOWN", "1")) + [0x100]),
