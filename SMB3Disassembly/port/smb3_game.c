@@ -4,6 +4,7 @@
 #include "smb3_syms.h"
 #include "smb3_save.h"
 #include <string.h>
+#include <stdlib.h>
 
 /* (smb3_stage_music.inc's hook: the routine left as if it had returned) */
 int smb3_nes_rts(void) { return NES_RTS(); }
@@ -27,7 +28,11 @@ int smb3_hook_title(void) {
     WR(SMB3_World_Map_Power, 0); WR(SMB3_World_Map_Power + 1, 0);              /* Title_PrepForWorldMap: small on the map */
     WR(SMB3_Total_Players, 1);                                                 /* one player */
     for (int x = 0x80; x >= 0; x--) ZPW(SMB3_World_Map_Y + x, 0);              /* the map's variables */
-    if (!smb3_load_from) return NES_RTS();                                     /* new game: PRG030_84A0, World 1 */
+    if (!smb3_load_from) {                                                     /* new game: PRG030_84A0, World 1 */
+        const char *tw = getenv("SMB3_MAP_TEST_WORLD");                        /* (testing: a new game in World N - Map_Init takes World_Num) */
+        if (tw && atoi(tw) >= 1 && atoi(tw) <= 8) WR(SMB3_World_Num, (uint8_t)(atoi(tw) - 1));
+        return NES_RTS();
+    }
     /* a save file: its progress back, then what PRG030_84A0 does before PRG030_84D7 (but not
        Map_Init or clearing the completions - those are the saved ones) */
     const smb3_save_t *sv = smb3_load_from;

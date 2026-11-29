@@ -54,6 +54,7 @@ static void th_reset(void);                      /* (smb3_stage_toadhouse.inc) *
 static void th_frame(void);
 static void bt_reset(void);                      /* (smb3_stage_battle.inc) */
 static void mg_reset(void);                      /* (smb3_stage_micro.inc) */
+static void as_reset(void);                      /* (smb3_stage_autoscroll.inc) */
 static int obj_bro(int id);
 static float cam_l_, cam_r_;                     /* (this frame's screen, level pixels) */
 static int iabs(int v) { return v < 0 ? -v : v; }
@@ -84,7 +85,7 @@ static void objs_load_list(const uint8_t *wram) {
         rt_log("smb3", "enemies: %d objects in the list:%s", OL.n, ids); }
 }
 static void objs_reset(void) {
-    plats_off(); th_reset(); bt_reset(); mg_reset();
+    plats_off(); th_reset(); bt_reset(); mg_reset(); as_reset();
     memset(ob, 0, sizeof ob); memset(fire, 0, sizeof fire); memset(&goal, 0, sizeof goal); memset(kill_tally, 0, sizeof kill_tally); memset(pp, 0, sizeof pp); objs_started = 0;
     for (int i = 0; i < OL.n; i++) OL.spawned[i] = 0;
 }
@@ -613,8 +614,23 @@ static int goal_card(obj_t *o, int self) {      /* 1: the level starts over (sto
 #include "smb3_stage_toadhouse.inc"
 #include "smb3_stage_battle.inc"
 #include "smb3_stage_micro.inc"
+#include "smb3_stage_autoscroll.inc"
 
 /* -- one frame of the objects (the object loop of prg000: timers, then the state) -- */
+/* the objects that only set something as they spawn (PRG005_B89C on, Level_ObjectsSpawnByScroll:
+   marked spawned for good): OBJ_AUTOSCROLL $D3 (its row: the scroll - smb3_stage_autoscroll.inc),
+   OBJ_TREASURESET $D6 (its row: Level_TreasureItem), OBJ_TREASUREBOXAPPEAR $BA (Level_Event 7:
+   once no object is left, the treasure box - LevelEvent_TreasureBox, smb3_stage_battle.inc) */
+#define OBJ_TREASURESET       0xD6
+#define OBJ_TREASUREBOXAPPEAR 0xBA
+static int obj_setter(int id) { return id == OBJ_AUTOSCROLL || id == OBJ_TREASURESET || id == OBJ_TREASUREBOXAPPEAR; }
+static void obj_set(int k) {
+    switch (OL.id[k]) {
+    case OBJ_AUTOSCROLL: as_init(OL.row[k], vs_top); break;
+    case OBJ_TREASURESET: BT.item = OL.row[k]; nes_wram_ptr()[0x7963 - 0x6000] = (uint8_t)BT.item; rt_log("smb3", "treasure: the item %d (OBJ_TREASURESET)", BT.item); break;   /* (Level_TreasureItem, in SMB3's RAM: an area through a pipe reads it there) */
+    case OBJ_TREASUREBOXAPPEAR: BT.event = 1; rt_log("smb3", "treasure: Level_Event 7 - the box once no object is left"); break;
+    }
+}
 static void obj_spawn(int k, int slot) {
     if (getenv("SMB3_STAGE_TEST_NOENEMY")) return;                     /* (testing: no enemies) */
     if (getenv("SMB3_STAGE_TEST_ONLY") && OL.id[k] != (int)strtol(getenv("SMB3_STAGE_TEST_ONLY"), 0, 16)) return;   /* (testing: that enemy only) */
@@ -644,6 +660,7 @@ static void objs_spawn_delete(float cam_l, float cam_r) {   /* (Level_ObjectsSpa
         }
     }
     for (int k = 0; k < OL.n; k++) {
+        if (!OL.spawned[k] && obj_setter(OL.id[k]) && OL.col[k] * 16 <= cam_r + 16) { OL.spawned[k] = 1; obj_set(k); continue; }   /* (its column is its setting: spawned as it comes in, then gone) */
         if (OL.spawned[k] || !(obj_known(OL.id[k]) || obj_platform(OL.id[k]))) continue;
         int x = OL.col[k] * 16, w = obj_platform(OL.id[k]) ? PLAT_W : 16;
         if (x + w < cam_l - 16 || x > cam_r + 16) continue;
@@ -654,6 +671,7 @@ static void objs_spawn_delete(float cam_l, float cam_r) {   /* (Level_ObjectsSpa
 }
 static void objs_first_spawn(float cam_l, float cam_r) {   /* (what's on screen when the level starts: Level_ObjectsInitialSpawn) */
     for (int k = 0; k < OL.n; k++) {
+        if (!OL.spawned[k] && obj_setter(OL.id[k]) && OL.col[k] * 16 <= cam_r + 16) { OL.spawned[k] = 1; obj_set(k); continue; }   /* (Level_ObjectsInitialSpawn: on screen at the start) */
         if (OL.spawned[k] || !(obj_known(OL.id[k]) || obj_platform(OL.id[k]))) continue;
         int x = OL.col[k] * 16; if (x + (obj_platform(OL.id[k]) ? PLAT_W : 16) < cam_l - 16 || x > cam_r + 16) continue;
         int s = 0; while (s < NOBJ && ob[s].state != OS_DEAD) s++;
@@ -664,6 +682,7 @@ static void objs_frame(void) {
     extern uint64_t g_frames_presented;
     if (objs_exec_frame != g_frames_presented) return;   /* (paused) */
     counter1++;
+    as_frame();                                                          /* (AutoScroll_Do: smb3_stage_autoscroll.inc) */
     th_frame();                                                          /* (a Toad House's boxes and item - smb3_stage_toadhouse.inc) */
     uint32_t bg = R32(BG_PARAM_P);
     if (bg) {

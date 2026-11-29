@@ -394,7 +394,10 @@ static void map_tick(ppc_context *ctx, uint8_t *base) {
     if (getenv("SMB3_MAP_TRACE")) {                                    /* (testing: the map's state as it changes) */
         static uint32_t last; uint32_t k = S3(SMB3_Map_Operation) | S3(SMB3_World_Map_Y) << 8 | S3(SMB3_World_Map_X) << 16 | (uint32_t)S3(SMB3_Map_EnterViaID) << 24;
         if (k != last) { last = k; rt_log("smb3", "map trace: op %02X  Y %02X X %02X  via %02X  ts %d  bro %02X,%02X", k & 0xFF, (k >> 8) & 0xFF, (k >> 16) & 0xFF, k >> 24,
-                                          S3(SMB3_Level_Tileset), S3(0x7EEB + 2), S3(0x7EF9 + 2)); } }
+                                          S3(SMB3_Level_Tileset), S3(0x7EEB + 2), S3(0x7EF9 + 2));
+            char ob[300]; int m = 0; ob[0] = 0;                          /* (the map objects: id at Y, XHi:X) */
+            for (int i = 0; i < 14 && m < 280; i++) if (S3((uint16_t)(SMB3_Map_Objects_IDs + i))) m += snprintf(ob + m, sizeof ob - m, " %02X@%02X,%X:%02X", S3((uint16_t)(SMB3_Map_Objects_IDs + i)), S3((uint16_t)(SMB3_Map_Objects_Y + i)), S3((uint16_t)(SMB3_Map_Objects_XHi + i)), S3((uint16_t)(SMB3_Map_Objects_XLo + i)));
+            rt_log("smb3", "map trace: objects%s", ob); } }
     {   int ts = S3(SMB3_Level_Tileset);
         int sp = ts == 15 || ts == 16 || ts == 17 || (ts == 7 && getenv("SMB3_MAP_TH_NES"));   /* (a Toad House, 7, is a stage now: smb3_stage_toadhouse.inc - SMB3's own with the test switch) */
         if (sp != MP.special) { MP.special = sp; PT.fade_seen = 0; PT.wait = 0; rt_log("smb3", "map: %s (tileset %d)", sp ? "SMB3 plays a Toad House / bonus screen itself" : "back on the map", ts); }

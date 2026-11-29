@@ -1,0 +1,41 @@
+PINNED - to revisit (user, 2026-11-28: "put a pin in all of that, write it to a text file and
+we will revisit it")
+=============================================================================================
+
+1. The SMB3 interactions audit (CHANGELOG 147)
+   Records: SMB3Disassembly/port/interactions/ (README.md sums up what was found).
+   GitHub issues filed from it, none started:
+
+   Needs the user's decision first:
+   - #55  What NSMBW-only actions do to SMB3 enemies: ground pound, propeller drill, spin jump,
+          Mini's stomp, ice ball, a thrown player, the Penguin's recoil (INTERACTIONS.md
+          section 2: (a) NSMBW's enemy outcome, (b) the nearest SMB3 action, (c) per object).
+          Today they all fall through to SMB3's box test as a plain stomp.
+
+   Bugs and missing rules:
+   - #56  (p: high) Players' fireballs pass through every SMB3 enemy. SMB3's rule:
+          PlayerProj_HitObject (prg007) - one fireball kills, 200 points. Tested: it fails.
+   - #57  Goal card: no coin pops out of the enemies; hammers, boomerangs, Micro-Goombas, the
+          star and the P-switch aren't cleared (ObjHit_EndLevelCard, prg002).
+   - #58  One power-up per player (agreed exception, rule 6) isn't built: NITEM 1.
+   - #59  SMB3's objects keep moving through NSMBW's power-up freeze and a death.
+   - #60  Items: ignore slopes, don't hop on a bumped block, deleted off the level, not the
+          screen.
+   - #61  A second player stomping the same enemy within 8 frames passes through (one Timer2).
+   - #62  Piranha fireballs, hammers, boomerangs hurt players behind white blocks / in pipes.
+   - #63  The Propeller drill hits no ? blocks or bricks.
+   - #64  Worlds 2+: lava, quicksand, water, ice for objects; Heavy and Fire Bros; vine block.
+   - #46  (comment) The Toad House chest uses C's unseeded rand(): likely why it's always a
+          mushroom; also breaks save states / online play.
+
+   Next step suggested: answer #55, then fix #56 first (the most visible).
+
+2. GitHub issues claimed in TODO.md but not done yet
+   - #30  SMB1 Mario on the maps: invisible on SMB3's map; on every map small SMB1 Mario,
+          always walking.
+   - #32  SMB3 goal: SMB1 and SMB3 Mario walk off-screen to the right after the card.
+
+3. Not run in a test yet (from CHANGELOG 145-146)
+   - #39  SMB3's music stopped when leaving SMB3 for the title (not run to the title).
+   - #40  Sliding kills SMB3 enemies (SMB3's Player_Slide rule).
+   - #28, #29  The goal card inert to shells; SMB1 Mario can't carry.

@@ -1422,6 +1422,7 @@ static void items_touch(ppc_context *ctx, uint8_t *base, uint32_t pl, int n, flo
         it->on = 0;
     }
 }
+static float vs_top;                             /* (smb3_stage_camera: the view's top, level pixels - SMB3's Vert_Scroll) */
 #include "smb3_stage_enemies.inc"
 static void sb_frame(void);
 static void abilities(ppc_context *ctx, uint8_t *base, uint32_t pl, int n, int big) {
@@ -2138,7 +2139,7 @@ static void sb_frame(void) {
    camera keeps the horizontal; this replaces its height after it runs (rt_menu.c's
    hle_fn_80154F60, dBg_c's camera execute). The playfield is the screen less the bar, so the
    lowest is the level's bottom less that. ---- */
-static float vs_top; static int vs_on;
+static int vs_on;                                /* (vs_top: declared before smb3_stage_enemies.inc) */
 void smb3_stage_camera(void) {
     if (smb3_stage_on() && map_on()) { vs_on = 0; map_camera(); return; }
     if (!smb3_stage_on() || probe || !L.placed) { vs_on = 0; return; }
@@ -2161,7 +2162,9 @@ void smb3_stage_camera(void) {
     float play = h - SB_H * h / 240.0f, lowest = LH * 16 - play;
     int n = sb_first_player();
     if (!vs_on || vs_top > lowest) { vs_on = 1; vs_top = lowest; }   /* (the lowest moves with the zoom) */
-    if (pp[n].on) {
+    if (as_scrolling()) {                                                /* (auto scroll: Vert_Scroll is Level_AScrlPosV - AutoScroll_CalcPlayerY) */
+        vs_top = (float)AS.posv; if (vs_top > lowest) vs_top = lowest; if (vs_top < 0) vs_top = 0;
+    } else if (pp[n].on) {
         int flying = pm[n].fly != 0;
         if (!(vs_top >= lowest && !flying)) {
             float d = (float)pp[n].y - vs_top;
@@ -2174,6 +2177,7 @@ void smb3_stage_camera(void) {
         float w = RF(bp + 64), x = RF(bp + 56), lo = L.lx, hi = L.lx + L.w * 16 - w;
         float nx = x < lo ? lo : x > hi ? hi : x;
         if (TH.on) { nx = L.lx + 128 - w * 0.5f; lo = nx - 1; hi = nx + 1; }   /* (a Toad House: its one screen centred, still) */
+        if (as_scrolling()) { nx = L.lx + AS.posh + 128 - w * 0.5f; if (nx < lo) nx = lo; if (nx > hi) nx = hi; }   /* (auto scroll: SMB3's 256 at Level_AScrlPosH, centred, inside the level - smb3_stage_autoscroll.inc) */
         if (hi > lo && nx != x) { W32(bp + 0x38, fbits(nx)); W32(bp + 0x60, fbits(nx)); W32(bg + 0x900AC, fbits(nx)); W32(bp + 0x48, fbits(nx + w * 0.5f)); W32(bp + 0x50, fbits(nx + w * 0.5f)); }
     }
     float top = -(L.ly + vs_top);                                        /* (NSMBW: y up) */

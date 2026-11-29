@@ -6,6 +6,58 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (148) - Claude (instance 2): SMB3 - brother fights end; auto scroll
+
+User: "put a pin in all of that, write it to a text file and we will revisit it" (`PINNED.txt` at
+the top of the repo: the audit's issues, #30 / #32, what wasn't run), then "fix bro fights (8-1
+has a boomerang bro, defeating him does nothing)" and "add autoscrolling". "8-1" is World 8's
+first Tank: its cabin has two Boomerang Bros and a treasure box event.
+
+Brother fights (`smb3_stage_battle.inc`, `smb3_stage_enemies.inc`):
+- **The box fell out of the level.** The box appears at SMB3's Horz_Scroll + $30 / $C0
+  (LevelEvent_TreasureBox). The port used NSMBW's view's left edge instead. A one-screen battle
+  level is narrower than NSMBW's wide view, so that edge was off the level's left, and the box
+  fell off the level and was deleted. Now it uses SMB3's 256-wide screen (the middle of the view
+  less 128, kept inside the level) and Player_X's low byte, as SMB3 does.
+- **The box event now comes from the level, not the map.** It ran only for map brothers (Map_EnterViaID
+  3-6), so the World 8 Tank and Battleship cabins never got it. It now runs for any level whose list
+  has OBJ_TREASUREBOXAPPEAR ($BA), from when that object spawns (Level_Event 7), as SMB3 does.
+  The same fix covers a level's own chest: the World 1 fortress's Warp Whistle chest now ends the
+  level $60 frames after the item goes in (issue #53).
+- OBJ_TREASURESET ($D6): its row is Level_TreasureItem (written to SMB3's RAM too, for an area
+  through a pipe).
+- ObjInit_HammerBro: in a battle the level's Hammer Bro becomes the map's brother
+  (BattleEnemy_ByEnterID). World 2's map Boomerang Bros now fight as Boomerang Bros, not
+  Hammer Bros.
+- Tested: World 2's map Boomerang Bro (test switches SMB3_MAP_TEST_WORLD=2, SMB3_MAP_TEST_AT=40,E0,
+  SMB3_BATTLE_TEST_WIN). A Boomerang Bro; beaten, the box appears on the blocks; opened, the item
+  goes into the inventory and the stage returns to SMB3's map.
+
+Auto scroll (`smb3_stage_autoscroll.inc`, new):
+- OBJ_AUTOSCROLL ($D3): its row byte is the setting (ObjAutoScroller_Init): kind and script.
+- AutoScroll_Horizontal (kinds 0 and 1) is ported from prg009, with its tables read from the ROM:
+  - the command script (speeds accelerated by AScroll_VelAccel, held AScroll_MovementRepeat ticks
+    of 4 frames);
+  - the movement loops (an Airship's bobbing at its end);
+  - the 4.4 speeds into Level_AScrlPosH / PosV.
+  - Covers 1-4, 3-6, 5-6, 6-2, 6-7, 7-4, the Airships, the Coin Ship, Coin Heaven, World 8's
+    Battleship and Tanks.
+- The camera (`smb3_stage_camera`) shows SMB3's 256-wide screen at Level_AScrlPosH, centred in
+  NSMBW's view and kept inside the level. Vert_Scroll is Level_AScrlPosV, starting from SMB3's own
+  Vert_Scroll.
+- NSMBW's screen edges push its players. World 8 Tanks: a player who last stood up on a tank rides
+  with the scroll (AScroll_MovePlayer's World8Tank_OnTank).
+- Not ported yet (logged): kind 2 (5-9's diagonal), 3 (spike ceilings), 4 (World 6's Boo room),
+  5 (floating levels).
+- Tested:
+  - 1-4: it starts as the level does, scrolls at 0.5 px a frame, and pushes an idle Mario off the
+    first hill's edge into the pit.
+  - World 8's Tank: it scrolls. Its setting is in the row byte (the first run read the column and got script 00); the right script ($13) was checked in the harness only.
+  - A test harness ran the scripts over 20,000 frames: 1-4 ends at 1795 (the level is 2048 wide);
+    World 1's Airship ends at 1281 and bobs; the Tanks end at 3023 / 2049.
+- Test switches: SMB3_AUTOSCROLL_LOG; SMB3_MAP_TEST_WORLD=N (a new game starting in World N);
+  SMB3_MAP_TRACE now lists the map's objects.
+
 ## 2026-11-28 (147) - Claude (instance 2): the SMB3 objects audited against INTERACTIONS.md
 
 User: "go ahead and do the audit since I think there is still a lot of holes in interactions on

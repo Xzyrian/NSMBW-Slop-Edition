@@ -39,6 +39,7 @@ static struct {
     int pics;                                     /* (the brothers' pictures made: a battle, or brothers in the level) */
     int mg_slot;                                  /* (the Micro-Goomba's picture: its slot, -1 none - smb3_stage_micro.inc) */
     int via, item;                                /* Map_EnterViaID, Level_TreasureItem */
+    int event;                                    /* (Level_Event 7: OBJ_TREASUREBOXAPPEAR has spawned) */
     int slot0;                                    /* (atlas: 8 brother halves, 4 hammer halves, the box's 2, the item's 2) */
     int box_out, box_open, event_cnt, ended, clock_stop;
     int poof, poof_x, poof_y;                     /* (SOBJ_POOF: the box's) */
@@ -66,7 +67,9 @@ static const uint8_t BT_BRO[8] = {0xB1, 0xB3, 0xB5, 0xB7, 0xA5, 0xA7, 0xBD, 0xBF
 static const uint8_t BT_HAM[8] = {0xA1, 0xA3, 0xB9, 0xAF, 0x89, 0x8B, 0x8D, 0x8F};   /* Hammer_Patterns', Boomerang_Patterns' */
 static int bt_half(const uint8_t *t, int n, uint8_t p) { for (int i = 0; i < n; i++) if (t[i] == p) return i; return 0; }
 static void bt_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram, const uint8_t *wram) {
-    BT.via = ram[0x1E]; BT.on = ram[0x70A] != 7 && BT.via >= 3 && BT.via <= 6;
+    /* a level with OBJ_TREASUREBOXAPPEAR: a map brother's battle, a World 8 Tank's or the Battleship's
+       cabin, a fortress's chest room (once it spawns: BT.event) */
+    BT.via = ram[0x1E]; BT.on = ram[0x70A] != 7 && list_has(wram, 0xBA);
     BT.item = wram[0x7963 - 0x6000];                                     /* Level_TreasureItem */
     bt_reset();
     BT.mg_slot = -1;
@@ -104,7 +107,7 @@ static void bt_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_
     }
     #undef HALF
     *slot += 16;
-    if (BT.on) rt_log("smb3", "battle: a map brother's battle (Map_EnterViaID %d), the treasure %d", BT.via, BT.item);
+    if (BT.on) rt_log("smb3", "battle: a treasure box level (Map_EnterViaID %d), the treasure %d", BT.via, BT.item);
     else rt_log("smb3", "brothers: in the level - their pictures made");
 }
 
@@ -135,6 +138,10 @@ static void bro_draw(const obj_t *o, int x, float z) {
 
 /* -- the brother -- */
 static void bro_init(obj_t *o) {                  /* ObjInit_HammerBro (the battle: Var6 random) / ObjInit_BoomerangBro (Var5 random) */
+    /* ObjInit_HammerBro: in a battle (Level_Event 7) the brother is the one the map's was -
+       BattleEnemy_ByEnterID: 3 Hammer, 4 Boomerang, 5 Heavy, 6 Fire (World 2's map Boomerang Bros fight
+       out of the same Hammer Bro level) */
+    if (o->id == OBJ_HAMMERBRO && BT.on && BT.via >= 3 && BT.via <= 6) { static const uint8_t by_via[4] = {0x81, 0x82, 0x86, 0x87}; o->id = by_via[BT.via - 3]; }
     if (o->id == OBJ_BOOMERANGBRO) { o->pal = 2; o->var5 = bt_rand(); o->var7 = 0; o->flip = xdiff(o, near_pl(o)) == 0 ? SPR_HFLIP : 0; return; }
     if (o->id != OBJ_HAMMERBRO) rt_log("smb3", "brothers: brother %02X fights as a Hammer Brother (for now)", o->id);
     o->id = OBJ_HAMMERBRO; o->pal = 3; o->var7 = bt_rand();             /* (var7: Objects_Var6) */
@@ -301,7 +308,7 @@ static void bt_frame(float cam_l, float cam_r) {
     if (!BT.pics) return;
     hams_frame(cam_l, cam_r);
     if (BT.poof) BT.poof--;                                              /* (a chest's poof in a level too) */
-    if (!BT.on) return;                                                  /* (a chest in a level: no Level_Event 7 - taken, the item goes in and play goes on) */
+    if (!BT.event) return;                                               /* (no Level_Event 7 yet - or none: a chest in a level is taken and play goes on) */
     if (getenv("SMB3_BATTLE_TEST_WIN") && counter1 == atoi(getenv("SMB3_BATTLE_TEST_WIN")))   /* (testing: the brothers beaten at frame N) */
         for (int i = 0; i < NOBJ; i++) if (ob[i].state == OS_NORMAL && obj_bro(ob[i].id)) { ob[i].state = OS_KILLED; ob[i].yvel = -0x30; }
     if (BT.event_cnt) {
@@ -319,9 +326,15 @@ static void bt_frame(float cam_l, float cam_r) {
     for (int k = 0; k < OL.n; k++) if (obj_bro(OL.id[k]) && !OL.spawned[k]) return;   /* (one not out yet) */
     int s = 0; obj_t *o = &ob[s]; memset(o, 0, sizeof *o);
     int n = sb_first_player(); if (n < 0 || n > 7 || !pp[n].on) n = near_pl(o);
-    int px = n >= 0 ? pp[n].x - (int)cam_l : 0;
+    /* X: Horz_Scroll + $30, or + $C0 when Player_X's low byte is under $80 (PRG005_BCEA). SMB3's
+       Horz_Scroll is its 256-wide screen's left: here the middle of NSMBW's wider view less 128, kept
+       in the level (a one-screen battle level is narrower than NSMBW's view - its left edge was off
+       the level's, and the box fell out of it: "defeating him does nothing") */
+    int hs = (int)((cam_l + cam_r) * 0.5f) - 128, hmax = L.w * 16 - 256;
+    if (hs > hmax) hs = hmax; if (hs < 0) hs = 0;
+    int px = n >= 0 ? pp[n].x : 0;
     o->id = OBJ_TREASUREBOX; o->state = OS_NORMAL; o->spawn = -1; o->holder = -1; o->pal = 3;
-    o->y = 0x170; o->x = (int)cam_l + ((px & 0x80) ? 0x30 : 0xC0); o->timer = 0x1F;   /* (ObjInit_TreasureBox: $1F ticks to the poof) */
+    o->y = 0x170; o->x = hs + ((px & 0x80) ? 0x30 : 0xC0); o->timer = 0x1F;   /* (ObjInit_TreasureBox: $1F ticks to the poof) */
     BT.box_out = 1;
     rt_log("smb3", "battle: the brothers beaten - the treasure box at (%d, %d)", o->x, o->y);
 }
