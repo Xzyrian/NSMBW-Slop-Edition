@@ -20,8 +20,8 @@ happen in an SMB3 stage (the reason given). **not checked**: needs a test or mor
 | ID | Reference does | We do | Status | Tested in |
 |---|---|---|---|---|
 | E01 | SMB3 (host, rule 4): Player_HitEnemy's stomp window (top above the object's Y-19, falling or a kill already), then squash / shell / wings off / kill by attributes, score by Kill_Tally. NSMBW (character): its own bounce | `hit_player1`: the window, OA2_GNDPLAYERMOD, OA3_SQUASH / DIESHELLED / KILLCHANGETO / NOTSTOMPABLE; bounce by NSMBW's `PlayerFumiJump` (vtable +0x3FC); SMB3's squish sound | done | - |
-| E02 | NSMBW: Mini Mario's stomp (`MameFumiJumpSet`); most enemies survive. SMB3 has no Mini | Mini counts as small (`player_blocks`: mode 3), so its stomp is a full stomp. The box is small Mario's 8 x 13, much bigger than Mini | open (section 2); box size missing | - |
-| E03 | NSMBW: spin-jump stomp (`SpinFumiJumpSet`, spin score and effect) | the box test: a normal SMB3 stomp, and NSMBW's normal bounce cuts the spin short | open (section 2) | - |
+| E02 | NSMBW: Mini's stomp (Enfumi_check 2): the walkers' base (fn_80031790) does nothing - the enemy walks on; Mini bounces 0.8125 of the jump (`MameFumiJumpSet`) | rule (a), `nsmbw_action`: from above the enemy is left alone, Mini bounces 3.25; a shell is kicked as before. Mini's own box (6 x 7 at the feet, `pl_box`) | done (#55). Tested: Mini stomps 1-1's Goomba, it walks on | 2026-11-28 |
+| E03 | NSMBW: spin-jump stomp (Enfumi_check 3): killed - setDeathInfo_SpinFumi, DieFall (walkers' fn_80031870, the Goomba's fn_3_B4770, daEnShell_c's); the normal stomp jump | rule (a): from above, killed upside down (SMB3's kick sound, Kill_Tally score) and NSMBW's stomp jump; a shell stomped as before | done (#55). Tested: a spin jump onto a Goomba kills it | 2026-11-28 |
 | E04 | NSMBW: Yoshi's stomp | - | n.a.: there is no Yoshi in an SMB3 stage | - |
 | E05 | SMB3: Kill_Tally per player, back to 0 on the ground; 100 ... 8000, then 1-ups | `kill_tally[8]`, `obj_score` (tally + 5, capped at the 1-up); reset on the ground in `objs_frame` | done | - |
 | E06 | NSMBW: no hit above the top of the screen (`CeilCheck`). SMB3: no such rule | none, as SMB3 | done (host rule) | - |
@@ -32,18 +32,18 @@ happen in an SMB3 stage (the reason given). **not checked**: needs a test or mor
 | ID | Reference does | We do | Status | Tested in |
 |---|---|---|---|---|
 | E10 | SMB3 (host): PlayerProj_HitObject (prg007): the fireball poofs, the kick sound, HitCount down or killed (Y -$34, X +-$0C by the fireball's way), 100 points; OAT_FIREIMMUNITY objects ignore it. NSMBW: `hitCallback_Fire` | `objs_fireballs`: each NSMBW PL_FIREBALL against `ob[]` by Projectile_BBox; the fireball deleted; SMB3's outcome (issue #56) | done | 1-1 fireball test, CHANGELOG 150 |
-| E11 | NSMBW: ice ball freezes (StateID_Ice). SMB3 has no ice | nothing (passes through) | open (section 2) | - |
+| E11 | NSMBW: ice ball freezes (hitCallback_Ice, StateID_Ice; dIceMng_c 480 frames) | rule (a): `objs_iceballs` (the ball's 12 x 12 box against the body), OS_FROZEN: an ice block drawn about SMB3's still sprite, stood on (a rideable line), carried and thrown (it slides; a wall or an enemy breaks it, that enemy dies), broken by a ground pound / drill from above, melted by a fireball, thawing after 480 frames (shaking the last 64) | done (#55). Tested: freeze, carry, throw (broke on a wall), stand on top, pound breaks it, thaw. Not run: a frozen Piranha / brother, the fireball melt | 2026-11-28 |
 | E12 | SMB3: Player_StarInv - Enemy_Kill, the kick sound, Kill_Tally score | `hit_player`: `enemy_kill`; DIESHELLED objects scored and killed too | done | - |
 | E13 | NSMBW: ice breaking | - | n.a.: nothing freezes (E11) | - |
 | E14 | SMB3: Player_Slide (PRG000_D1DB): the usual test, then an object out of Normal killed (kick sound, no points) | `hit_player`, issue #40: NSMBW's Slip state counts as sliding | done | - (CHANGELOG 146; not run) |
 | E15 | NSMBW: Bowser's fire | - | n.a. | - |
-| E16 | NSMBW: ground pound - DieFall, the pound goes on. SMB3 has none | the box test: a stomp; NSMBW's stomp bounce ends the pound | open (section 2) | - |
+| E16 | NSMBW: ground pound - DieFall, the stomp combo score, no bounce (the pound goes on); daEnShell_c's the same; a Piranha refuses it | rule (a): while HIP_ATTACK_FALL (not Mini) any touch kills (upside down, the kick sound, Kill_Tally), no bounce; Piranhas hurt as before | done (#55). Tested: 1-1, a ground pound kills a Goomba | 2026-11-28 |
 | E17 | NSMBW: fence punch | - | n.a.: SMB3 levels have no fences | - |
-| E18 | SMB3: a kicked or held shell kills what it meets (ObjectToObject_HitTest). NSMBW: thrown objects and players | `shell_hits`: SMB3's, both ways, score by the shell's kills. A player thrown by another player is just a box: a stomp or a hurt | done (SMB3 shells); thrown players open (section 2) | - |
-| E19 | NSMBW: Penguin belly slide | treated as SMB3's slide (E14) | done (as E14); open for the recoil (actor property 0x200) | - |
+| E18 | SMB3: a kicked or held shell kills what it meets (ObjectToObject_HitTest). NSMBW: thrown objects and players | `shell_hits`: SMB3's, both ways, score by the shell's kills. A thrown player: NSMBW gives him no attack (a jumping player's body), so the box test is NSMBW's outcome too (#55) | done (SMB3 shells); thrown players done (#55, no code) | - |
+| E19 | NSMBW: Penguin belly slide (hitCallback_PenguinSlide): DieFall, the Piranha too (setDeathInfo_Other); recoil only for actor property 0x200, which no SMB3 object has | rule (a): PENGUIN_SLIDE kills on any touch (no longer SMB3's slide rule) | done (#55). Tested: a Penguin slide kills a Goomba | 2026-11-28 |
 | E20 | NSMBW: the spin attack box | - | n.a.: not dispatched to enemies | - |
 | E21 | unknown | - | n.a. | - |
-| E22 | NSMBW: propeller drill - DieFall with the spin effect | the box test: a stomp and a bounce, which ends the drill | open (section 2) | - |
+| E22 | NSMBW: propeller drill (hitCallback_Spin): DieFall, no bounce; a Piranha refuses it | rule (a): while SPIN_HIP_ATTACK_FALL any touch kills, no bounce | done (#55). Tested: a drill kills a Goomba | 2026-11-28 |
 | E23 | NSMBW: FIRE_2 | - | n.a.: no sender in an SMB3 stage | - |
 | E24 | NSMBW: Yoshi's tongue | - | n.a.: no Yoshi | - |
 | E25 | YOSHI_MOUTH | - | n.a. | - |

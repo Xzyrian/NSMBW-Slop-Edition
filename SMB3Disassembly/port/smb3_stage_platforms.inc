@@ -30,7 +30,7 @@ static float eh_fx, eh_fy;                      /* (smb3_stage_enemies.inc) */
 #define SM_PLAT_COL       (SM_MEM + 0x3FA00)    /* (NOBJ lines, 96 bytes each) */
 #define SM_PLAT_POS       (SM_MEM + 0x3FD00)    /* (the host's position, angle; 0x3FC00 is the map's GXTexObj) */
 #define PLAT_W            48                    /* (OA1_WIDTH48) */
-static struct { int on; } pcol[NOBJ];
+static struct { int on, w; } pcol[NOBJ];      /* (w: the line's width - PLAT_W when 0; a block of ice its own, issue #55) */
 static uint32_t plat_host, plat_host_id;
 static int plat_host_tries;
 
@@ -63,7 +63,7 @@ static int plat_host_ok(void) {
 static void plat_col_place(int i, double x, double y, int init) {
     uint32_t c = SM_PLAT_COL + 96u * (uint32_t)i;
     float ox = RF(plat_host + PL_POS), oy = RF(plat_host + PL_POS + 4);
-    double x1 = L.lx + x - ox, x2 = L.lx + x + PLAT_W - ox, y1 = -(L.ly + y) - oy;
+    double x1 = L.lx + x - ox, x2 = L.lx + x + (pcol[i].w ? pcol[i].w : PLAT_W) - ox, y1 = -(L.ly + y) - oy;
     ppc_context *ctx = blk_ctx; ppc_fpr f1 = ctx->f[1], f2 = ctx->f[2], f3 = ctx->f[3], f4 = ctx->f[4];
     ctx->f[1].d = ctx->ps1[1] = x1; ctx->f[2].d = ctx->ps1[2] = y1; ctx->f[3].d = ctx->ps1[3] = x2; ctx->f[4].d = ctx->ps1[4] = y1;
     if (init) gcall(ctx, blk_base, A_RIDE_INIT, 2, c, plat_host);

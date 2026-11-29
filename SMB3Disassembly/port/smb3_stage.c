@@ -169,6 +169,7 @@ static void map_apply_next(void), map_place(float px, float py), map_camera(void
 static void map_player(ppc_context *ctx, uint8_t *base, uint32_t pl), map_draw(ppc_context *ctx, uint8_t *base);
 static int map_level_end(ppc_context *ctx, uint8_t *base, int died), map_again(ppc_context *ctx, uint8_t *base);
 static void eh_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram);   /* (smb3_stage_enemies.inc) */
+static void ice_render(int *slot);
 static void plats_off(void);                     /* (smb3_stage_platforms.inc) */
 static void th_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram);   /* (smb3_stage_toadhouse.inc) */
 static void bt_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram, const uint8_t *wram);   /* (smb3_stage_battle.inc) */
@@ -398,6 +399,7 @@ static int level_load(void) {
     }
     slot += (NRCOL * NRC + 1) / 2;
     eh_render(&slot, chr, nchr, ram);                                   /* (the enemies' sprites) */
+    ice_render(&slot);                                                  /* (a block of NSMBW's ice for them: issue #55) */
     glyph_render(&slot, chr, nchr);                                      /* (the course clear messages' letters) */
     th_render(&slot, chr, nchr, ram);                                    /* (a Toad House: Toad, its items, its letters) */
     if (getenv("SMB3_SLOTLOG")) rt_log("smb3", "stage: sprites end at slot %d", slot);

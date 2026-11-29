@@ -42,12 +42,12 @@ Missing (GitHub issues filed 2026-11-28, CHANGELOG 147):
    state or in online play.
 10. Later worlds: lava and quicksand for objects, water (E38, E67, E68), Heavy and Fire Brothers,
     the vine block (B33) - #64.
-11. Mini's stomp box is small Mario's (E02) - in #55.
+11. ~~Mini's stomp box is small Mario's (E02) - in #55.~~ Fixed, CHANGELOG 153.
 
-Open, waiting on the section 2 decision (NSMBW-only actions against SMB3 objects, #55): Mini's stomp,
-spin jump, ground pound, propeller drill, ice balls, a thrown player, the Penguin's recoil (E02,
-E03, E11, E16, E18, E19, E22). Today these all fall through to SMB3's box test, mostly as a stomp.
-NSMBW's stomp bounce then cuts the pound, the drill and the spin short.
+Done (#55, CHANGELOG 153, rule (a) - NSMBW's own enemy's outcome): Mini's stomp, spin jump,
+ground pound, propeller drill, ice balls (frozen into a block), a thrown player, the Penguin's
+slide (E02, E03, E11, E16, E18, E19, E22). Not run yet: a frozen Piranha or brother, a fireball
+melting the ice.
 
 Not checked: rows that need a scenario (stacks, carried players, platforms under riders as they
 leave the screen, layering, save states). Nearly every row lacks a headless scenario (G10).

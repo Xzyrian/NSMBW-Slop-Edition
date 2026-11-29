@@ -6,6 +6,56 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (153) - Claude (instance 2): NSMBW-only actions against SMB3's enemies (issue #55, rule (a))
+
+User: "Start with issue #55, using my decision rule (a)": the enemy gets the result NSMBW's own
+matching enemy would get, drawn with SMB3's sprites. INTERACTIONS.md section 2 now records it as
+decided. Each outcome was read from NSMBW's code: the walkers' base (vtable 0x80304938,
+Normal_VsPlHitCheck fn_80031790), the Goomba (0x80AF7E28), the Koopa's shell base (daEnShell_c,
+0x803063F8) and the pipe Piranha (0x80AE7ACC), plus dEn_c's defaults.
+`smb3_stage_enemies.inc` `nsmbw_action` (called from `hit_player`) and the ice code after it:
+- **Ground pound** (STATUS_HIP_ATTACK_FALL; not Mini, as isMameAction) and **propeller drill**
+  (STATUS_SPIN_HIP_ATTACK_FALL): any touch kills the enemy (DieFall: upside down, falling away).
+  The score is SMB3's Kill_Tally and the sound SMB3's kick. The player isn't bounced, so the pound
+  goes on. Shells die the same way (daEnShell_c's HipAttk). Piranhas refuse both (their hooks
+  return 0), so they still hurt.
+- **Spin jump** (the SpinJump state; Enfumi_check 3): from above, the enemy is killed
+  (setDeathInfo_SpinFumi, DieFall), with NSMBW's normal stomp jump. Shells are stomped as before.
+- **Mini's stomp** (Enfumi_check 2): the walkers' base does nothing, so the enemy walks on. Mini
+  bounces 0.8125 of the jump (MameFumiJumpSet). Shells are kicked as before. Mini has its own
+  6 x 7 box at the feet (`pl_box`).
+- **Penguin slide** (STATUS_PENGUIN_SLIDE): any touch kills, Piranhas included
+  (hitCallback_PenguinSlide; the Piranha's setDeathInfo_Other). No SMB3 object has actor property
+  0x200, so there's no recoil. The Penguin's slide no longer goes through SMB3's slide rule (#40).
+- **A thrown player**: NSMBW gives him no attack (he's a jumping player's body), so SMB3's box test
+  is already NSMBW's outcome. No code.
+- **Ice balls** (`objs_iceballs`; ICEBALL is profile 104): NSMBW's collision, the ball's 12 x 12
+  box against the body as drawn. The enemy freezes (OS_FROZEN) for dIceMng_c's 480 frames and
+  shakes for the last 64. Then it thaws in the state it was in.
+  - It's drawn still, with SMB3's sprites, inside an ice block made in SMB3's palette (`ice_render`:
+    two atlas slots, the block behind and its shine in front).
+  - The block can be stood on: a rideable line on its top, the platforms' (`pcol[].w` now sets
+    the line's width).
+  - The run button picks it up from beside it (NSMBW's carry, as the shells'). Let go, it's thrown
+    and slides. A wall breaks it; an enemy it meets dies and it breaks.
+  - A ground pound or drill from above breaks it and the enemy dies (setDeathInfo_IceBreak). A
+    fireball melts it and frees the enemy. A held shell is let go when frozen.
+  - Piranhas and brothers stay where they froze and can't be carried.
+- `rt_retro.c`: `rt_player_state()` (the state's name).
+- Tested (Linux, headless, 1-1, each with a Goomba added by SMB3_STAGE_TEST_OBJ):
+  - A ground pound, a drill (Propeller), a spin jump and a Penguin slide each killed it.
+  - Mini stomped it: Mini bounced and it walked on.
+  - Ice: an ice ball froze it. It was carried, thrown (it slid and broke on a wall), stood on,
+    broken by a ground pound, and it thawed after 480 frames.
+  - Checked in frame dumps: the ice block held and on the ground.
+  - Not run: a frozen Piranha or brother, the fireball melt, any of these with 2+ players.
+- New test switches:
+  - `SMB3_TEST_OBJ_WAIT=1` / `2`: the objects wait until player 1 jumps (1) or runs (2), so a
+    script meets them at a known frame. drive.py's start lags placement by up to ~200 frames.
+  - `SMB3_ACTION_LOG`: the player's NSMBW action each frame.
+  - `SMB3_ICE_LOG`: the ice balls' positions.
+- In a script, the shake is mask 10000, and it needs ~12 frames held to make a spin jump.
+
 ## 2026-11-28 (152) - Claude (instance 2): SMW - the goal tape ends a level
 
 User: "lets have you continue with SMW progress". Also: `recomp/tools/cloud/` (commit 1b53010),

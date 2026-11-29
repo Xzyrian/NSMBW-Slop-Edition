@@ -22,7 +22,7 @@ static int obj_platform(int id) {
 }
 
 static int obj_inert(int id) { return obj_platform(id) || id == 0x34 || id == 0x52 || id == 0x41; }   /* (the platforms, Toad, a treasure box, the goal card - OBJ_ENDLEVELCARD, issue #28: a shell, a tail or a bump killed it): not enemies */
-enum { OS_DEAD, OS_INIT, OS_NORMAL, OS_SHELLED, OS_HELD, OS_KICKED, OS_KILLED, OS_SQUASHED, OS_POOF };
+enum { OS_DEAD, OS_INIT, OS_NORMAL, OS_SHELLED, OS_HELD, OS_KICKED, OS_KILLED, OS_SQUASHED, OS_POOF, OS_FROZEN };   /* (OS_FROZEN: in NSMBW's ice - issue #55, below) */
 #define SPR_HFLIP 0x40
 #define SPR_VFLIP 0x80
 #define NOBJ 5                                   /* (SMB3's general object slots 0-4) */
@@ -31,6 +31,7 @@ typedef struct {
     int timer, timer2, timer3, timer4, var1, var2, var3, var4, var5, var7, target, hits, kills, spawn, holder, phs;
     int pal;                                     /* Objects_SprAttr's palette, set at init and kept (a Para-Goomba's stays when its wings go) */
     float hx, hy, hz; uint64_t hseen;            /* (held: where NSMBW holds a shell, as last drawn - dEn_c's calcCarryPos) */
+    int ice, ice_prev, ice_thrown;               /* (frozen: frames left (dIceMng_c's 480), the state it thaws back to, thrown by a player) */
 } obj_t;
 static obj_t ob[NOBJ];
 static struct { int msg, phase, wait, kind, hold, music; } goal;   /* (hold: the clock stays stopped once the goal's run is over - into the map) */   /* (the goal's run, below) */
@@ -43,8 +44,10 @@ static struct { int n; uint8_t id[96], col[96], row[96], spawned[96]; } OL;   /*
 static int counter1;                             /* Counter_1 */
 static int kill_tally[8];                        /* Kill_Tally, a player's */
 /* the players as SMB3's Player: this frame's (from player_blocks) */
-static struct { int on; uint32_t pl; int x, y, xvel, yvel, small, flip, dash, ground, star, noharm, cancarry, mdlcarry, slide; uint64_t seen; } pp[8];
+static struct { int on; uint32_t pl; int x, y, xvel, yvel, small, flip, dash, ground, star, noharm, cancarry, mdlcarry, slide;
+                int mini, hip, drill, spin, penguin; uint64_t seen; } pp[8];   /* (the NSMBW-only actions, issue #55: Mini, ground pound falling, propeller drill falling, spin jump, Penguin slide) */
 int rt_player_sliding(ppc_context *ctx, uint8_t *base, uint32_t pl);   /* (rt_retro.c) */
+const char *rt_player_state(ppc_context *ctx, uint8_t *base, uint32_t pl);
 static uint64_t objs_exec_frame;                 /* (a player's executeMain ran this frame: the game isn't paused or stopped) */
 static int objs_started;
 static int held_by(int n);
@@ -162,7 +165,7 @@ static box_t obj_box(const obj_t *o) {            /* (Object_BoundBox 1 troops, 
     else if (obj_piranha(o->id) || obj_bro(o->id)) { b.l = o->x + 2; b.w = 12; b.t = o->y + 2; b.h = 24; }   /* (box 2: the Piranhas, the brothers) */
     return b;
 }
-static box_t pl_box(int n) { box_t b; if (pp[n].small) { b.l = pp[n].x + 4; b.w = 8; b.t = pp[n].y + 17; b.h = 13; } else { b.l = pp[n].x + 3; b.w = 10; b.t = pp[n].y + 5; b.h = 25; } return b; }
+static box_t pl_box(int n) { box_t b; if (pp[n].mini) { b.l = pp[n].x + 5; b.w = 6; b.t = pp[n].y + 24; b.h = 7; } else if (pp[n].small) { b.l = pp[n].x + 4; b.w = 8; b.t = pp[n].y + 17; b.h = 13; } else { b.l = pp[n].x + 3; b.w = 10; b.t = pp[n].y + 5; b.h = 25; } return b; }
 static int intersect(box_t p, box_t o) {        /* (the distance between the left edges within the left one's width; the same down) */
     int dx = p.l - o.l, dy = p.t - o.t;
     if (dx >= 0 ? dx > o.w : -dx > p.w) return 0;
@@ -174,11 +177,12 @@ static int intersect(box_t p, box_t o) {        /* (the distance between the lef
 static void obj_score(const obj_t *o, int tally, int who) { int v = tally + 5; if (v > 0x0D) v = 0x0D; score_pop(v, o->x, o->y - 16, who); }
 
 /* -- the NSMBW side of SMB3's Player effects -- */
-static void pl_bounce(int n) {                   /* Player_YVel = -$40: NSMBW's stomp jump (dEn_c::PlayerFumiJump) at 4 a frame */
+static void pl_bounce_v(int n, double v) {
     uint32_t pl = pp[n].pl, fn = R32(R32(pl + AC_VTABLE) + 0x3FC);
-    blk_ctx->f[1].d = blk_ctx->ps1[1] = 4.0; blk_ctx->f[2].d = blk_ctx->ps1[2] = RF(pl + 0x10C);
+    blk_ctx->f[1].d = blk_ctx->ps1[1] = v; blk_ctx->f[2].d = blk_ctx->ps1[2] = RF(pl + 0x10C);
     if (fn) gcall(blk_ctx, blk_base, fn, 4, pl, 1, 0, 2);
 }
+static void pl_bounce(int n) { pl_bounce_v(n, 4.0); }   /* Player_YVel = -$40: NSMBW's stomp jump (dEn_c::PlayerFumiJump) at 4 a frame */
 static void pl_hurt(int n) {                     /* Player_GetHurt: NSMBW's setDamage (its own invulnerability, power-down, death) */
     uint32_t pl = pp[n].pl, fn = R32(R32(pl + AC_VTABLE) + 0x3F4);
     if (fn && gcall(blk_ctx, blk_base, fn, 3, pl, pl, 0)) rt_log("smb3", "enemy: player %d hurt", n + 1);
@@ -207,6 +211,12 @@ static void kick(obj_t *o, int n) {             /* Player_KickObject */
 }
 /* Player_HitEnemy for one player */
 static void hit_player1(obj_t *o, int n);
+static int nsmbw_action(obj_t *o, int n);
+static void ice_rect(const obj_t *o, int *l, int *t, int *r, int *b);
+static void ice_thaw(obj_t *o);
+static void ice_frame(obj_t *o, int self);
+static void objs_iceballs(void);
+static void ice_quad(int k, float x0, float y0, float x1, float y1, float z);
 static unsigned slide_rnd = 0x1234;
 static void hit_player(obj_t *o, int n) {
     if (!intersect(pl_box(n), obj_box(o))) return;
@@ -215,6 +225,7 @@ static void hit_player(obj_t *o, int n) {
         enemy_kill(o, n, 1); if (obj_dieshelled(o->id)) { obj_score(o, kill_tally[n], n); o->state = OS_KILLED; }
         kill_tally[n]++; return;
     }
+    if (nsmbw_action(o, n)) return;              /* (an NSMBW-only action: NSMBW's enemy's outcome - issue #55) */
     if (pp[n].slide) {                           /* PRG000_D1DB: Player_Slide (issue #40) */
         /* the usual stomp / kick / hurt first; then anything it left out of its Normal state -
            stomped, a shell kicked - is killed: Enemy_Kill (the kick sound, no points while
@@ -280,7 +291,8 @@ static void hit_player1(obj_t *o, int n) {
     if (obj_squash(o->id)) { o->state = OS_SHELLED; o->timer3 = 0xFF; } else set_shell(o);   /* (Object_SetShellState, the X velocity kept; a Goomba squashes next) */
     o->yvel = 0;
 }
-static int held_by(int n) { for (int i = 0; i < NOBJ; i++) if (ob[i].state == OS_HELD && ob[i].holder == n) return 1; return 0; }
+static int obj_in_hands(const obj_t *o) { return o->state == OS_HELD || (o->state == OS_FROZEN && o->holder >= 0); }   /* (a shell, or a block of ice) */
+static int held_by(int n) { for (int i = 0; i < NOBJ; i++) if (obj_in_hands(&ob[i]) && ob[i].holder == n) return 1; return 0; }
 /* -- holding, NSMBW's way (CHARACTERS_AND_GAMES.md: the carry is the character's): the model's
    carry flag and upper-body carry pose, as dAcPy_c::spinLiftUp sets them (m_17c | 2, +10208 = 1,
    the body anim 28, vfunc +1076 (18, 0)); isCarry (gm_d_player.c) reports the shell, so NSMBW's
@@ -309,13 +321,13 @@ int smb3_stage_carry(uint32_t pl) {
 }
 void smb3_stage_carry_release(uint32_t pl) {     /* (NSMBW lets go - a hit, a pipe, a throw's end: the shell drops where it is) */
     for (int n = 0; n < 8; n++) if (pp[n].pl == pl)
-        for (int i = 0; i < NOBJ; i++) if (ob[i].state == OS_HELD && ob[i].holder == n) { ob[i].state = OS_SHELLED; ob[i].holder = -1; ob[i].xvel = 0; ob[i].yvel = 0; }
+        for (int i = 0; i < NOBJ; i++) if (obj_in_hands(&ob[i]) && ob[i].holder == n) { if (ob[i].state == OS_HELD) ob[i].state = OS_SHELLED; ob[i].holder = -1; ob[i].xvel = 0; ob[i].yvel = 0; }
 }
 /* (from each player's draw: the held shell to the hands, as NSMBW's carried actors place themselves) */
 static void objs_carry_pos(ppc_context *ctx, uint8_t *base, uint32_t pl) {
     extern uint64_t g_frames_presented;
     for (int n = 0; n < 8; n++) if (pp[n].pl == pl)
-        for (int i = 0; i < NOBJ; i++) if (ob[i].state == OS_HELD && ob[i].holder == n) {
+        for (int i = 0; i < NOBJ; i++) if (obj_in_hands(&ob[i]) && ob[i].holder == n) {
             /* (as a carried NSMBW shell places itself - dEn_c's shell carry (fn_800389E0) sets its
                offset from three SDA2 constants, then calcCarryPos: in front of the player, at
                the hands. The shell's position is its bottom centre) */
@@ -534,6 +546,11 @@ static void objs_fireballs(void) {
         int vx = RF(fb + PL_SPEED) < 0 ? -1 : 1;
         for (int i = 0; i < NOBJ; i++) {
             obj_t *o = &ob[i];
+            if (o->state == OS_FROZEN) {                                                  /* (NSMBW: a fireball melts the ice - the enemy free again) */
+                int l, t, r, b; ice_rect(o, &l, &t, &r, &b);
+                if (fx < l || fx >= r || fy < t || fy >= b) continue;
+                gcall(blk_ctx, blk_base, A_DELETE_REQUEST, 1, fb); ice_thaw(o); break;
+            }
             if (o->state < OS_NORMAL || o->state > OS_KICKED || obj_platform(o->id)) continue;   /* (Obj2Obj_EnByState; OAT_WEAPONIMMUNITY) */
             int bh = o->id == OBJ_VENUSFIRETRAP ? 0x20 : (obj_piranha(o->id) || obj_bro(o->id)) ? 0x28 : 0x18;
             if (fx < o->x || fx >= o->x + 16 || fy < o->y || fy >= o->y + bh) continue;
@@ -657,6 +674,222 @@ static int goal_card(obj_t *o, int self) {      /* 1: the level starts over (sto
 #include "smb3_stage_micro.inc"
 #include "smb3_stage_autoscroll.inc"
 
+/* -- NSMBW-only actions against SMB3's objects (issue #55; INTERACTIONS.md section 2, the user's
+      rule (a): the outcome NSMBW's own matching enemy gets, drawn with SMB3's sprites). Read from
+      NSMBW's code: the walkers' base (vtable 0x80304938, Normal_VsPlHitCheck fn_80031790), the
+      Goomba (daEnKuribo_c, 0x80AF7E28), the Koopa Troopa's shell base (daEnShell_c, 0x803063F8),
+      the Piranha (daEnDokanPakkunUp_c, 0x80AE7ACC), dEn_c's defaults (d_enemy.cpp):
+      - a ground pound (CC_ATTACK_HIP_ATTACK, while it falls; not Mini - isMameAction) and the
+        propeller's drill (CC_ATTACK_SPIN_FALL): any touch kills (hitCallback_HipAttk / _Spin:
+        DieFall, the stomp combo's score) and the player isn't bounced - the pound goes on.
+        A Koopa or its shell alike (daEnShell_c's own HipAttk: the same death). A Piranha
+        refuses both (its hooks return 0), so its body hurts as before.
+      - a spin jump's stomp (Enfumi_check 3): killed (setDeathInfo_SpinFumi: DieFall - the walkers'
+        fn_80031870, the Goomba's fn_3_B4770), with the normal stomp jump. A shell is stomped as
+        before (daEnShell_c: a sleeping shell takes the normal collision).
+      - Mini's stomp (Enfumi_check 2): the walkers' base does nothing - the enemy walks on - and
+        Mini bounces 0.8125 of the stomp jump (MameFumiJumpSet). A shell is kicked as before.
+        Mini's own small box (pl_box).
+      - the Penguin's slide (CC_ATTACK_PENGUIN_SLIDE): hitCallback_PenguinSlide - DieFall; the
+        Piranha too (its +0x124: setDeathInfo_Other). No SMB3 object has actor property 0x200, so
+        no recoil (STATUS_PENGUIN_RECOIL is for those NSMBW enemies only).
+      - an ice ball (daIceBall_c): frozen (hitCallback_Ice, dIceMng_c - below).
+      - a thrown player: NSMBW gives him no attack (dAcPy_c's throw leaves a jumping player's
+        body, setDropCarryPlayer), so the box test as for any player - nothing here.
+      SMB3's own sounds (the kick for a kill) and scores (Kill_Tally) - the host's. -- */
+static void nsmbw_diefall(obj_t *o, int n, const char *how) {   /* (DieFall, in SMB3's object terms: upside down, away from the player) */
+    sfx_player(SFXP_KICK);
+    obj_score(o, kill_tally[n], n); kill_tally[n]++;
+    o->state = OS_KILLED; o->yvel = -0x30; o->xvel = xdiff(o, n) ? 8 : -8;
+    o->flip |= SPR_VFLIP; o->holder = -1; o->timer2 = 12;
+    rt_log("smb3", "enemy: player %d's %s kills %02X (NSMBW's outcome)", n + 1, how, o->id);
+}
+static int stomp_from_above(const obj_t *o, int n) {   /* (hit_player1's stomp test) */
+    if (obj_piranha(o->id)) return 0;
+    if (obj_gndmod(o->id) && pp[n].ground && (o->yvel >= 0x0A || (o->det & 4))) return 0;
+    if (pp[n].y > o->y - 19) return 0;
+    if (pp[n].yvel < 0 && !kill_tally[n]) return 0;
+    return 1;
+}
+static int nsmbw_action(obj_t *o, int n) {
+    if (pp[n].penguin) { nsmbw_diefall(o, n, "Penguin slide"); return 1; }
+    if (pp[n].hip || pp[n].drill) {
+        if (obj_piranha(o->id)) return 0;
+        nsmbw_diefall(o, n, pp[n].hip ? "ground pound" : "propeller drill"); return 1;
+    }
+    int shell = o->state == OS_SHELLED || o->state == OS_KICKED;
+    if (pp[n].mini) {
+        if (shell || !stomp_from_above(o, n)) return 0;
+        o->timer2 = 8; pl_bounce_v(n, 4.0 * 0.8125);
+        rt_log("smb3", "enemy: Mini player %d stomps %02X - it walks on (NSMBW's outcome)", n + 1, o->id);
+        return 1;
+    }
+    if (pp[n].spin) {
+        if (shell || !stomp_from_above(o, n)) return 0;
+        pl_bounce(n); nsmbw_diefall(o, n, "spin jump"); return 1;
+    }
+    return 0;
+}
+
+/* -- NSMBW's ice for SMB3's objects (hitCallback_Ice -> StateID_Ice; daIce_c, dIceMng_c):
+      an ice ball freezes what it meets for dIceMng_c's 480 frames (SetIceTimer_pt1's first
+      time), shaking at the end, then it's free in the state it was in. The block can be stood on
+      (a rideable line on its top, as the platforms'), picked up with the run button and thrown
+      (it slides; a wall or an enemy breaks it, the enemy it meets dies), broken by a ground
+      pound or the drill from above (setDeathInfo_IceBreak: the enemy dies, DieFall), melted by
+      a fireball (the enemy free). A held shell is let go. Piranhas and brothers stay where they
+      froze. Drawn with SMB3's sprites, still, inside an ice block made in SMB3's palette. -- */
+#define ICE_FRAMES 480
+static int ice_slot0 = -1;
+static void ice_rect(const obj_t *o, int *l, int *t, int *r, int *b) {
+    int x = o->x, y = o->y, st = o->state == OS_FROZEN ? o->ice_prev : o->state;
+    *l = x - 1; *r = x + 17; *t = y - 1; *b = y + 16;
+    if (obj_piranha(o->id)) {
+        *l = x; *r = x + 16; *t = y; *b = y + 32; if (o->var5 > y && o->var5 < *b) *b = o->var5;
+    } else if (obj_bro(o->id)) { *t = y + 7; *b = y + 40; }
+    else if (st == OS_NORMAL && (o->id == OBJ_PARAGOOMBA || o->id == 0x74)) *t = y - 11;
+    else if (st == OS_NORMAL && !obj_squash(o->id) && o->frame < 2) *t = y - 23;   /* (a walking Troopa: its head) */
+    if (*b <= *t) *b = *t + 1;
+}
+static void ice_freeze(obj_t *o) {
+    o->ice_prev = (o->state == OS_KICKED || o->state == OS_HELD) ? OS_SHELLED : o->state;
+    o->state = OS_FROZEN; o->ice = ICE_FRAMES; o->ice_thrown = 0; o->holder = -1;
+    o->xvel = 0; if (o->yvel < 0) o->yvel = 0; o->timer2 = 0;
+    rt_log("smb3", "enemy: an ice ball freezes %02X at (%d, %d)", o->id, o->x, o->y);
+}
+static void ice_thaw(obj_t *o) {
+    int i = (int)(o - ob);
+    plat_col_off(i);
+    o->state = o->ice_prev; o->ice = 0; o->ice_thrown = 0; o->holder = -1; o->xvel = 0; o->timer2 = 8;
+    if (o->state == OS_NORMAL && !obj_piranha(o->id)) o->flip = (o->flip & ~SPR_HFLIP) | (xdiff(o, near_pl(o)) == 0 ? SPR_HFLIP : 0);   /* (out, towards the nearest player) */
+    rt_log("smb3", "enemy: %02X thaws (state %d)", o->id, o->state);
+}
+static void ice_break(obj_t *o, int n) {        /* (setDeathInfo_IceBreak: the enemy falls away) */
+    plat_col_off((int)(o - ob));
+    sfx_player(SFXP_KICK);
+    obj_score(o, n >= 0 ? kill_tally[n] : 0, n); if (n >= 0) kill_tally[n]++;
+    o->state = OS_KILLED; o->ice = 0; o->ice_thrown = 0; o->holder = -1;
+    o->yvel = -0x30; o->xvel = xdiff(o, n) ? 8 : -8; o->flip |= SPR_VFLIP;
+    rt_log("smb3", "enemy: the ice breaks - %02X dies", o->id);
+}
+static void ice_frame(obj_t *o, int self) {
+    extern uint64_t g_frames_presented;
+    int still = obj_piranha(o->id) || obj_bro(o->id);
+    if (o->holder >= 0) {                        /* (carried: daIce_c's Carry) */
+        int n = o->holder;
+        if (!pp[n].on) o->holder = -1;
+        else if (!pp[n].dash) {                  /* (let go: thrown ahead - daIce_c's Throw) */
+            o->holder = -1; o->ice_thrown = 1; o->xvel = pp[n].flip ? 0x30 : -0x30; o->yvel = -0x10;
+            sfx_player(SFXP_KICK);
+            rt_log("smb3", "enemy: player %d throws the ice (%02X)", n + 1, o->id);
+        } else {
+            if (o->hseen + 2 >= g_frames_presented) { o->x = (int)floorf(o->hx + 0.5f); o->y = (int)floorf(o->hy + 0.5f); }
+            else { o->x = pp[n].x + (pp[n].flip ? 0x0B : -0x0B); o->y = pp[n].y + (pp[n].small ? 0x0F : 0x0D); }
+            o->xvel = pp[n].xvel; o->yvel = pp[n].yvel;
+            plat_col_off(self);
+            if (--o->ice <= 0) ice_thaw(o);
+            return;
+        }
+    }
+    if (!o->ice_thrown && --o->ice <= 0) { ice_thaw(o); return; }
+    if (!still) {
+        obj_move2(o);
+        if ((o->det & 4) && o->yvel >= 0) { hit_ground(o); if (!o->ice_thrown) o->xvel = 0; }
+        if (o->ice_thrown && (o->det & 3)) { sfx_player(SFXP_BUMP); ice_break(o, near_pl(o)); return; }
+    }
+    if (o->ice_thrown) {                         /* (what it meets dies, and the block breaks) */
+        box_t a = obj_box(o);
+        for (int i = 0; i < NOBJ; i++) {
+            obj_t *p = &ob[i];
+            if (i == self || p->state < OS_NORMAL || p->state > OS_KICKED || obj_inert(p->id)) continue;
+            if (!intersect(a, obj_box(p))) continue;
+            int who = near_pl(o);
+            p->xvel = o->xvel < 0 ? -0x10 : 0x10; kill_by_shell(p); obj_score(p, 0, who);
+            ice_break(o, who);
+            return;
+        }
+        plat_col_off(self);
+        return;
+    }
+    int l, t, r, b; ice_rect(o, &l, &t, &r, &b);
+    box_t ib = {l, r - l, t, b - t};
+    for (int n = 0; n < 8; n++) {
+        if (!pp[n].on || !intersect(pl_box(n), ib)) continue;
+        if ((pp[n].hip || pp[n].drill) && pp[n].y + 32 <= t + 8) { ice_break(o, n); return; }   /* (pounded from above) */
+        if (!still && pp[n].dash && pp[n].cancarry && pp[n].ground && !held_by(n) && pp[n].y + 32 > t + 4) {   /* (picked up from beside it) */
+            plat_col_off(self); o->holder = n; carry_begin(n);
+            rt_log("smb3", "enemy: player %d picks up the ice (%02X)", n + 1, o->id);
+            return;
+        }
+    }
+    obj_t at = *o; at.x = l; at.y = t; at.xfrac = at.yfrac = 0;   /* (its top, to stand on) */
+    pcol[self].w = r - l;
+    if (!pcol[self].on) plat_col_on(self, &at); else plat_col_move(self, &at);
+}
+/* the Ice players' ice balls (NSMBW's ICEBALL actors) against SMB3's objects: NSMBW's collision - the
+   ball's 12 x 12 box against the body as drawn (the ice block's size); the ball goes; the card, Toad and the box are left alone;
+   a block of ice already: the ball just goes (iceballInvalid) */
+static void objs_iceballs(void) {
+    static uint32_t prof; static int looked;
+    if (!looked) {                               /* (dAcPy_c::createFireBall makes profile 104 or 105: the other one than PL_FIREBALL) */
+        looked = 1; uint32_t t = R32(PROF_LIST_P), fp = 0;
+        for (uint32_t i = 0; t && i < 1200; i++) if (R32(t + 4 * i) == G_PROF_PL_FIREBALL) { fp = i; break; }
+        prof = fp == 104 ? 105 : fp == 105 ? 104 : 0;
+        rt_log("smb3", "ice balls: ICEBALL is profile %u (PL_FIREBALL %u)", prof, fp);
+    }
+    if (!prof) return;
+    int nd = 0;
+    for (uint32_t ib = gcall(blk_ctx, blk_base, A_SEARCH_BY_PROF, 2, prof, 0); ib && nd < 16; ib = gcall(blk_ctx, blk_base, A_SEARCH_BY_PROF, 2, prof, ib)) {
+        nd++;
+        int fx = (int)floorf(RF(ib + PL_POS) - L.lx), fy = (int)floorf(-RF(ib + PL_POS + 4) - L.ly);
+        if (getenv("SMB3_ICE_LOG")) rt_log("smb3", "ice ball %08X at (%d, %d)", ib, fx, fy);
+        for (int i = 0; i < NOBJ; i++) {
+            obj_t *o = &ob[i];
+            if (o->state == OS_FROZEN) {
+                int l, t, r, b; ice_rect(o, &l, &t, &r, &b);
+                if (fx + 6 <= l || fx - 6 >= r || fy + 6 <= t || fy - 6 >= b) continue;
+                gcall(blk_ctx, blk_base, A_DELETE_REQUEST, 1, ib); break;
+            }
+            if (o->state < OS_NORMAL || o->state > OS_KICKED || obj_platform(o->id)) continue;
+            int l, t, r, b; ice_rect(o, &l, &t, &r, &b);                  /* (the ball's own 12 x 12 box - l_fball_cc_data - against the body as drawn) */
+            if (fx + 6 <= l || fx - 6 >= r || fy + 6 <= t || fy - 6 >= b) continue;
+            gcall(blk_ctx, blk_base, A_DELETE_REQUEST, 1, ib);
+            if (obj_inert(o->id)) break;
+            if (obj_piranha(o->id) && !(o->var4 & 3)) break;             /* (in its pipe) */
+            ice_freeze(o);
+            break;
+        }
+    }
+}
+/* the block's two pictures, 16 x 16 each, in SMB3's palette (light cyan $3C, blue $21, white $30):
+   behind the enemy the block (lit top and left, dark bottom and right), in front of it its shine
+   (an edge, two glints, a light dither) */
+static void ice_render(int *slot) {
+    ice_slot0 = *slot;
+    uint32_t cy = ppu_rgb(0x3C), bl = ppu_rgb(0x21), wh = ppu_rgb(0x30), lb = ppu_rgb(0x31);
+    for (int k = 0; k < 2; k++) {
+        int sl = *slot + k;
+        if (sl >= (TEX_H_MAX / 16) * 16) { ice_slot0 = -1; return; }
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+            uint32_t c;
+            if (!k) c = (x == 0 || y == 0) ? wh : (x == 15 || y == 15) ? bl : cy;
+            else {
+                int edge = (x == 1 && y >= 1 && y <= 12) || (y == 1 && x >= 1 && x <= 12);
+                int glint = (x - y == 2 && x >= 4 && x <= 8) || (x - y == 6 && x >= 9 && x <= 13) || (x + y == 24 && x >= 10 && x <= 13);
+                c = edge || glint ? wh : ((x + 2 * y) % 6 == 0 && x > 1 && y > 1 && x < 15 && y < 15) ? lb : 0;
+            }
+            atlas[((sl / 16) * 16 + y) * 256 + (sl % 16) * 16 + x] = c;
+        }
+    }
+    *slot += 2;
+}
+static void ice_quad(int k, float x0, float y0, float x1, float y1, float z) {
+    if (ice_slot0 < 0) { quad(0, 0, 0, 0, 0, 0, 0, 0, 0); return; }
+    int sl = ice_slot0 + k;
+    float u0 = (sl % 16) * 16 / 256.0f, v0 = (sl / 16) * 16 / (float)tex_h;
+    quad(L.lx + x0, -(L.ly + y0), L.lx + x1, -(L.ly + y1), z, u0, v0, u0 + 16 / 256.0f, v0 + 16 / (float)tex_h);
+}
+
 /* -- one frame of the objects (the object loop of prg000: timers, then the state) -- */
 /* the objects that only set something as they spawn (PRG005_B89C on, Level_ObjectsSpawnByScroll:
    marked spawned for good): OBJ_AUTOSCROLL $D3 (its row: the scroll - smb3_stage_autoscroll.inc),
@@ -740,6 +973,7 @@ static void objs_frame(void) {
         objs_spawn_delete(l, r);
         fires_frame(l, r);
         objs_fireballs();                                                /* (the players' fireballs: issue #56) */
+        objs_iceballs();                                                 /* (the Ice players' ice balls: issue #55) */
         bt_frame(l, r);                                                  /* (a map brother's battle: the hammers, the treasure box) */
         mgs_frame(l, r);                                                 /* (Micro-Goombas) */
     }
@@ -750,9 +984,13 @@ static void objs_frame(void) {
             last[i] = ob[i].state; lid[i] = ob[i].id; } }
     if (getenv("SMB3_OBJ_TRACE"))                                        /* (testing: every live object, every frame) */
         for (int i = 0; i < NOBJ; i++) if (ob[i].state != OS_DEAD) rt_log("smb3", "trace obj %d %02X st %d x %d y %d xv %d yv %d det %X slope %d", i, ob[i].id, ob[i].state, ob[i].x, ob[i].y, ob[i].xvel, ob[i].yvel, ob[i].det, ob[i].slope);
+    {   static int moved; if (getenv("SMB3_TEST_OBJ_WAIT") && !moved) {   /* (testing: the objects wait until player 1 first moves - a scripted test meets them at a known frame) */
+            int w = atoi(getenv("SMB3_TEST_OBJ_WAIT"));                   /* (1: until it jumps; 2: until it runs, 1 pixel a frame or more) */
+            if (!pp[0].on || (w == 2 ? iabs(pp[0].xvel) < 16 : pp[0].yvel >= 0)) return;
+            moved = 1; rt_log("smb3", "test: player 1 moved - the objects go"); } }
     for (int i = 0; i < NOBJ; i++) {
         obj_t *o = &ob[i];
-        if (pcol[i].on && (o->state != OS_NORMAL || !obj_platform(o->id))) plat_col_off(i);   /* (gone, or the slot something else's: its line out) */
+        if (pcol[i].on && !(o->state == OS_NORMAL && obj_platform(o->id)) && o->state != OS_FROZEN) plat_col_off(i);   /* (gone, or the slot something else's: its line out) */
         if (o->state == OS_DEAD) continue;
         if (o->timer) o->timer--;
         if (o->timer2) o->timer2--;
@@ -827,6 +1065,9 @@ static void objs_frame(void) {
         case OS_POOF:                            /* ObjState_PoofDying */
             if (!o->timer) o->state = OS_DEAD;
             break;
+        case OS_FROZEN:                          /* (NSMBW's ice: issue #55) */
+            ice_frame(o, i);
+            break;
         case OS_SQUASHED:                        /* ObjState_Squashed */
             if (!o->timer3) { o->state = OS_DEAD; break; }
             obj_move2(o);
@@ -853,6 +1094,18 @@ static void objs_player(uint32_t pl, int n, int big, float px, float py) {
     pp[n].cancarry = !R32(pl + 10872);          /* (spinLiftUp: no carry ID - nothing NSMBW carries already, a player say) */
     if (retro_style_of_player(pl) == 1) pp[n].cancarry = 0;              /* (SMB1 Mario carries nothing - his game has no carrying: a shell run into is kicked, issue #29) */
     pp[n].slide = rt_player_sliding(blk_ctx, blk_base, pl);               /* (Player_Slide: issue #40) */
+    {   /* (the NSMBW-only actions, issue #55 - daPlBase_c's statuses: HIP_ATTACK_FALL 0x1C (not Mini:
+           isMameAction), SPIN_HIP_ATTACK_FALL 0x1F (the propeller's drill), PENGUIN_SLIDE 0x3C; the
+           SpinJump state; Mini is mode 3) */
+        const char *st = rt_player_state(blk_ctx, blk_base, pl);
+        pp[n].mini = R32(pl + PL_MODE) == 3;
+        pp[n].hip = !pp[n].mini && gcall(blk_ctx, blk_base, A_TEST_FLAG, 2, pl, 0x1C) != 0;
+        pp[n].drill = gcall(blk_ctx, blk_base, A_TEST_FLAG, 2, pl, 0x1F) != 0;
+        pp[n].penguin = gcall(blk_ctx, blk_base, A_TEST_FLAG, 2, pl, 0x3C) != 0;
+        pp[n].spin = st && !strcmp(st, "SpinJump");
+        if (pp[n].penguin) pp[n].slide = 0;                              /* (the Penguin's slide is NSMBW's, not SMB3's slide) */
+        if (getenv("SMB3_ACTION_LOG") && (pp[n].hip || pp[n].drill || pp[n].penguin || pp[n].spin || (pp[n].mini && !(counter1 % 30))))
+            rt_log("smb3", "action: player %d state %s mini %d hip %d drill %d spin %d penguin %d at (%d, %d)", n + 1, st ? st : "?", pp[n].mini, pp[n].hip, pp[n].drill, pp[n].spin, pp[n].penguin, pp[n].x, pp[n].y); }
     if (pp[n].mdlcarry && !held_by(n)) { pp[n].mdlcarry = 0; gcall(blk_ctx, blk_base, A_CANCEL_CARRY, 2, pl, 0); }   /* (kicked, or woke up: the carry pose undone) */
 }
 
@@ -896,7 +1149,7 @@ static void pair_quads(const uint8_t p[2], int pal, int x, int y, int flip, int 
     if (mirrored) { eh_quad(a, pal, x, y, 0, vf, z); eh_quad(b, pal, x + 8, y, 1, vf, z); }
     else { eh_quad(a, pal, x, y, hf, vf, z); eh_quad(b, pal, x + 8, y, hf, vf, z); }
 }
-#define OBJ_QUADS 6                              /* (each object: up to 6 sprites; unused ones empty) */
+#define OBJ_QUADS 8                              /* (each object: up to 6 sprites, and 2 for a block of ice; unused ones empty) */
 static int objs_quads(void) { int n = NFIRE; for (int i = 0; i < NOBJ; i++) if (ob[i].state != OS_DEAD) n += OBJ_QUADS; return n; }
 static void objs_draw(float z_all) {
     static const uint8_t GOOMBA[4][2] = {{0xD9, 0xDB}, {0xDB, 0xD9}, {0xD9, 0xDB}, {0xEB, 0xEB}};   /* ObjP72 */
@@ -904,13 +1157,15 @@ static void objs_draw(float z_all) {
     for (int i = 0; i < NOBJ; i++) {
         obj_t *o = &ob[i]; if (o->state == OS_DEAD) continue;
         int used = 0, x = o->x, y = o->y; float z = z_all;
+        int frozen = o->state == OS_FROZEN;      /* (in NSMBW's ice: drawn as it froze, the block about it - issue #55) */
         eh_fx = eh_fy = 0;
-        { extern uint64_t g_frames_presented; if (o->state == OS_HELD && o->hseen + 2 >= g_frames_presented) {
+        { extern uint64_t g_frames_presented; if ((o->state == OS_HELD || (frozen && o->holder >= 0)) && o->hseen + 2 >= g_frames_presented) {
             x = (int)floorf(o->hx); y = (int)floorf(o->hy); eh_fx = o->hx - x; eh_fy = o->hy - y; z = o->hz; } }   /* (not rounded to whole units: the hands move by fractions, the shell with them) */   /* (this frame's hands, and their depth: a flat shell at its 3D model's front face, in front of the holder as NSMBW holds it) */
         if (o->timer4) {                         /* Object_ShakeAndCalcSprite: X - 1 when Timer4's low bit (bit 2 from $40) is clear - the shake as it wakes */
             int b = o->timer4 >= 0x40 ? (o->timer4 >> 2) & 1 : o->timer4 & 1;
             if (!b) x--;
         }
+        if (frozen) { o->state = o->ice_prev; if (o->ice < 0x40 && !o->ice_thrown && ((o->ice >> 1) & 1)) x--; }   /* (the shake before it's free) */
         #define EQ(...) do { eh_quad(__VA_ARGS__); used++; } while (0)
         if (obj_platform(o->id)) { plat_draw(o, z); used = OBJ_QUADS; }
         else if (o->id == OBJ_TOAD) { toad_draw(o, z); used = 4; }
@@ -977,6 +1232,13 @@ static void objs_draw(float z_all) {
             }
         }
         #undef EQ
+        if (frozen) {
+            o->state = OS_FROZEN;
+            int l, t, r, b; ice_rect(o, &l, &t, &r, &b);
+            float dx = x - o->x + eh_fx, dy = y - o->y + eh_fy;
+            ice_quad(0, l + dx, t + dy, r + dx, b + dy, z - 0.2f); ice_quad(1, l + dx, t + dy, r + dx, b + dy, z + 0.2f);
+            used += 2;
+        }
         while (used < OBJ_QUADS) { quad(0, 0, 0, 0, 0, 0, 0, 0, 0); used++; }
     }
     eh_fx = eh_fy = 0;

@@ -21,3 +21,11 @@ Committing from a cloud session: the user's machine can't push, the cloud can. C
 machine, `git bundle create _xfer_i2/push.bundle <origin/main>..main`, stage it to the cloud,
 fetch it into a clone and push, then `git update-ref refs/remotes/origin/main <sha>` on the
 machine. See CHANGELOG 143-150.
+
+Fresh session notes (CHANGELOG 153): `src.tar.zst` has `recomp/orig`, `mod`, `linked` but no
+generated `out/`. Copy those three in (don't overwrite newer repo files), then run `build.py`'s
+`generate()` and `../SMB3Disassembly/tools/build_smb3.py`, `tools/smb1_embed.py`,
+`../SMWDisassembly/tools/build_smw.py`. Those need NESASM (github.com/camsaul/nesasm,
+`make` in `source/`) and Asar 1.91 (github.com/RPGHacker/asar, tag v1.91, cmake `src`), passed as
+`NESASM=` and `ASAR=`. The tarballs are zstd: if `zstd` is missing, use Python's `zstandard`. The
+first `build_rt.sh` takes ~25 minutes on 2 cores; the SMW banks are the slow part.

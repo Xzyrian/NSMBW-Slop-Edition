@@ -6,9 +6,8 @@ we will revisit it")
    Records: SMB3Disassembly/port/interactions/ (README.md sums up what was found).
    GitHub issues filed from it, none started:
 
-   Decided 2026-11-28: #55 rule (a) - NSMBW's own enemy's outcome, drawn with SMB3's sprites
-   (not built yet).
-   - #55  What NSMBW-only actions do to SMB3 enemies: ground pound, propeller drill, spin jump,
+   Decided 2026-11-28: #55 rule (a) - NSMBW's own enemy's outcome, drawn with SMB3's sprites.
+   - #55  DONE (CHANGELOG 153). What NSMBW-only actions do to SMB3 enemies: ground pound, propeller drill, spin jump,
           Mini's stomp, ice ball, a thrown player, the Penguin's recoil (INTERACTIONS.md
           section 2: (a) NSMBW's enemy outcome, (b) the nearest SMB3 action, (c) per object).
           Today they all fall through to SMB3's box test as a plain stomp.
@@ -29,7 +28,7 @@ we will revisit it")
    - #46  (comment) The Toad House chest uses C's unseeded rand(): likely why it's always a
           mushroom; also breaks save states / online play.
 
-   Next step suggested: build #55 rule (a).
+   Next step suggested: #57 (the goal card), then down the list.
 
 2. GitHub issues claimed in TODO.md but not done yet
    - #30  SMB1 Mario on the maps: invisible on SMB3's map; on every map small SMB1 Mario,

@@ -44,7 +44,7 @@ players). NSMBW's own Goomba answers all of them. So:
    own collision (as `smb3_stage_enemies.inc` does today) gets none of them for free. Every row
    must then be written by hand, and its record must say so at the top.
 
-## 2. Open decision: host objects and character-only actions
+## 2. Decided: host objects and character-only actions
 
 `CHARACTERS_AND_GAMES.md` rule 4 says the host game decides the object's fate and the character
 game decides the character's. It doesn't say what happens when the character does something the
@@ -59,7 +59,11 @@ of these, so today they fall through to whatever the box test does (mostly a sto
   fireball), listed per action.
 - (c) Per object, case by case.
 
-Until this is decided, each record marks these rows *open*, not *done*.
+**Decided (user, 2026-11-28): rule (a)**, for every host object. Built for SMB3's objects in CHANGELOG
+153 (#55): the ground pound, the propeller drill, the spin jump, Mini's stomp, the ice ball, a
+thrown player and the Penguin's slide, each read from NSMBW's own enemy (the walkers' base, the
+Goomba, the Koopa's shell base, the Piranha) - `smb3_stage_enemies.inc` `nsmbw_action` and the ice
+code after it. The outcome is NSMBW's; the sprites, sounds and scores stay the host's.
 
 ---
 

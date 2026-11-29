@@ -371,6 +371,8 @@ int rt_player_sliding(ppc_context *ctx, uint8_t *base, uint32_t pl) {
     const char *s = state_name(ctx, base, pl + PL_STATE_MGR);
     return !strcmp(s, "Slip") || !strcmp(s, "PenguinSlide");
 }
+/* the state's name (dAcPy_c's state manager): for SMB3's objects, which NSMBW action a player is in (issue #55) */
+const char *rt_player_state(ppc_context *ctx, uint8_t *base, uint32_t pl) { return state_name(ctx, base, pl + PL_STATE_MGR); }
 static int movement_state(const char *st) {
     static const char *list[] = {"Walk", "Jump", "Fall", "Land", "Crouch", "SitJump", "Turn", "Swim", NULL};
     for (int i = 0; list[i]; i++) if (!strcmp(st, list[i])) return 1;
