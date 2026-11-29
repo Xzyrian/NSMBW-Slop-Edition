@@ -165,7 +165,7 @@ static void th_try_open(int n) {
     static const uint8_t itemoff[7] = {0x02, 0x03, 0x0A, 0x0A, 0x0A, 0x05, 0x08};                                                 /* ToadHouse_ItemOff */
     static const uint8_t rnd[16] = {0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0};                                              /* ToadHouse_RandomItem */
     int x = TH.treasure - 1;
-    if (x < 0 || x >= 5) { if (x < 5 || x > 6) x = 6; x = rnd[rand() & 15] + itemoff[x]; }
+    if (x < 0 || x >= 5) { if (x < 5 || x > 6) x = 6; x = rnd[(nes_ram_ptr()[SMB3_Random_Pool + 1] ^ counter1) & 15] + itemoff[x]; }   /* (RandomN & $0F - SMB3's, held through the stage: with the frame it's opened on; C's unseeded rand() gave the same item every time, issue #46) */
     TH.item = item2inv[x];
     /* ToadHouse_GiveItem: the first empty slot (Objects_Var1), its row of 7 shown (InventoryRow_BaseIndex),
        Y $90 on SMB3's screen, Y velocity -$30, X velocity Inventory_DestX / 4 - box X / 4 - so it lands

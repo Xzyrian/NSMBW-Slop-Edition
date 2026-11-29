@@ -6,6 +6,51 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (157) - Claude (instance 2): GitHub issues #11, #52 (branch claude/issues-batch-4)
+
+- #11 (SMB3 map): players 2+ lined up on player 1's path, on squares and on each other. They now
+  stand in a ring round player 1 (`map_player`, `smb3_map.inc`: radius 13, flattened as the map
+  is seen from above). One other player stands behind; more are spread round. Each walks to its
+  place at 1.6 a frame, a little more than the marker's speed, so they follow it as it moves. Not
+  run with several players (the headless driver is single-player).
+- #52 (the Super Leaf's sound for NSMBW characters): `dAcPy_c::initChangeNormal`
+  (`gm_d_player_conv.c`) picks the change sound by the new power-up. A same-size change to one
+  NSMBW doesn't have (the Leaf or the Frog from Super) fell to 273, Super's own. It now sounds as
+  a change to Fire or Ice: 274, the regular power-up sound, as decided. A small player taking the
+  Leaf already got 274. Losing it (to Super) is the same change as losing Fire, so it was already
+  NSMBW's regular sound; if it still sounds wrong in play, the cause is elsewhere. Not run in a
+  test.
+
+## 2026-11-28 (156) - Claude (instance 2): GitHub issues #30, #46 (branch claude/issues-batch-4)
+
+- #30: SMB1 Mario on the world maps is small SMB1 Mario walking without a stop, whatever his
+  power-up (`smb1_map_walk`, `rt_retro.c`).
+  - On SMB3's map his own update doesn't run, so nothing made his picture and he wasn't drawn. It
+    is now made there each frame.
+  - On NSMBW's world map (`dPyMdlMng_c::draw`, scene 1) he no longer stands still, jumps or takes
+    his power-up's size.
+  - The character select keeps the old picture.
+  - Tested: SMB3's map with retro_mario = 1 - small SMB1 Mario at the start square. SMW's map
+    isn't covered yet (it shows SMW Mario).
+- #46: the Toad House's random chest used C's unseeded `rand()`, so the first value was the same
+  every run. It now uses SMB3's RandomN (held with SMB3's RAM) with the frame the chest is opened
+  on - ToadHouse_RandomItem's `RandomN & $0F`. That is also part of the saved state (save states,
+  online play). Not run in a test.
+
+## 2026-11-28 (155) - Claude (instance 2): GitHub issues #54, #43 (branch claude/issues-batch-4)
+
+User: "lets keep working on the github issues ... commit a branch apart from main, and don't copy
+the files to my PC" (another agent is working on the SMB3 interactions, #55). Kept out of
+`smb3_stage_enemies.inc` and the interaction records.
+- #54: the Super Leaf tail on an NSMBW player kept animating while paused. `tail_update`
+  (`smb3_stage.c`) now advances the tail's animation only on frames the game ran
+  (`objs_exec_frame`, as `player_blocks`). Paused, it stays posed and drawn, still.
+- #43: "Exit stage" from NSMBW's pause menu resumed SMB3's song as the menu closed, over the
+  frozen stage. `dScStage_c::setNextScene` with Exit_e 2 (`rt_lyt.c`) now queues SMB3's
+  MUS1_STOPMUSIC ($80) (`smb3_music_exit_stage`, `smb3_stage_music.inc`), so the next screen's
+  music is the next one heard.
+- Built (Linux; Windows compile check). Neither has been run through the pause menu in a test.
+
 ## 2026-11-28 (154) - Claude (instance 2): the goal card does all of ObjHit_EndLevelCard (issue #57)
 
 Next on PINNED.txt. `goal_take` (`smb3_stage_enemies.inc`) now does what SMB3's

@@ -999,8 +999,10 @@ static void tail_init(void) {
     tail_ready = 1;
 }
 /* the tail's animation for what the player does; then the mesh, posed and placed */
+static uint64_t objs_exec_frame;                 /* (smb3_stage_enemies.inc: a player's executeMain ran this frame - not paused) */
 static void tail_update(int n, uint32_t pl) {
     if (tail_ready <= 0) return;
+    extern uint64_t g_frames_presented; int ran = objs_exec_frame == g_frames_presented;   /* (paused: the tail posed as it was, not moving - issue #54) */
     int a = TA_WAIT;
     if (rc[n].hold == RA_ATTACK_L) a = TA_ATTACK_L; else if (rc[n].hold == RA_ATTACK_R) a = TA_ATTACK_R;
     else if (rc[n].hold == RA_FALL) a = TA_FALL;
@@ -1010,8 +1012,9 @@ static void tail_update(int n, uint32_t pl) {
         if (!ground) a = vy < 0 ? TA_FALL : TA_WAIT1;
         else if (pm_pspeed(n)) a = TA_B_DASH;
     }
+    if (!ran && rc[n].tanim >= 0) a = rc[n].tanim;
     if (a != rc[n].tanim) { rc[n].tanim = a; rc[n].tframe = 0; }
-    else {
+    else if (ran) {
         rc[n].tframe += 1.0f;
         float fr = smb3_tail_frames[a];
         if (rc[n].tframe > fr) rc[n].tframe = smb3_tail_loop[a] && fr > 0 ? fmodf(rc[n].tframe, fr) : fr;
