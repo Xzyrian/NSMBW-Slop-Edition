@@ -21883,6 +21883,7 @@ L_8014127C:;
     goto L_80141300;
 L_80141290:;
     R(0) = ld32(base, (R(29) + 4240));
+    if (pu_is_new(R(0))) R(0) = PU_FIRE;   /* (a same-size change to a new power-up - the Super Leaf, the Frog - sounds as Fire's / Ice's: the regular power-up sound 274, not 273; issue #52) */
     cr_cmp_s(ctx, 0, (int32_t)R(0), 4);
     if ((!CR_BIT(ctx, 2))) { goto L_801412B0; }
     R(3) = R(29) |R(29);

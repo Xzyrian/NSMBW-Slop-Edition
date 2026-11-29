@@ -6,6 +6,21 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (155) - Claude (instance 2): GitHub issues #11, #52 (branch claude/issues-batch-3)
+
+- #11 (SMB3 map): players 2+ lined up on player 1's path, on squares and on each other. They now
+  stand in a ring round player 1 (`map_player`, `smb3_map.inc`: radius 13, flattened as the map
+  is seen from above). One other player stands behind; more are spread round. Each walks to its
+  place at 1.6 a frame, a little more than the marker's speed, so they follow it as it moves. Not
+  run with several players (the headless driver is single-player).
+- #52 (the Super Leaf's sound for NSMBW characters): `dAcPy_c::initChangeNormal`
+  (`gm_d_player_conv.c`) picks the change sound by the new power-up. A same-size change to one
+  NSMBW doesn't have (the Leaf or the Frog from Super) fell to 273, Super's own. It now sounds as
+  a change to Fire or Ice: 274, the regular power-up sound, as decided. A small player taking the
+  Leaf already got 274. Losing it (to Super) is the same change as losing Fire, so it was already
+  NSMBW's regular sound; if it still sounds wrong in play, the cause is elsewhere. Not run in a
+  test.
+
 ## 2026-11-28 (154) - Claude (instance 2): GitHub issues #30, #46 (branch claude/issues-batch-3)
 
 - #30: SMB1 Mario on the world maps is small SMB1 Mario walking without a stop, whatever his

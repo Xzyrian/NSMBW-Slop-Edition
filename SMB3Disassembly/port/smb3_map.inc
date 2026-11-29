@@ -417,6 +417,8 @@ static void map_marker_pos(float *x, float *y) {
     *x = L.lx + sx + 8; *y = -(L.ly + sy + MP.fy);
 }
 #define MAP_FOLLOW_GAP  14                       /* (trail points between the players in line) */
+#define MAP_RING_R      13.0f                    /* (players 2+: the ring's radius round player 1, map pixels) */
+#define MAP_RING_SPEED  1.6f                     /* (their walk to their place: a frame) */
 static void map_player(ppc_context *ctx, uint8_t *base, uint32_t pl) {
     int n = (int8_t)R8(pl + PL_PLR_NO); if (n < 0 || n > 7) return;
     int lead = sb_first_player(), k = 0;
@@ -434,9 +436,22 @@ static void map_player(ppc_context *ctx, uint8_t *base, uint32_t pl) {
         memmove(&MP.trail[1], &MP.trail[0], sizeof MP.trail - sizeof MP.trail[0]);
         MP.trail[0].x = mx; MP.trail[0].y = my; if (MP.trail_n < 256) MP.trail_n++;
     }
-    int ti = k * MAP_FOLLOW_GAP; if (ti >= MP.trail_n) ti = MP.trail_n - 1;
-    float x = MP.trail_n ? MP.trail[ti].x : mx, y = MP.trail_n ? MP.trail[ti].y : my;
-    if (k && ti == MP.trail_n - 1) x += (k & 1 ? -1.0f : 1.0f) * 6.0f * ((k + 1) / 2);   /* (not yet a path behind: beside the leader) */
+    /* players 2+: in a ring round player 1 (issue #11 - as NSMBW's world map gathers them; on the
+       path in a line, they stood on squares and on each other), each walking to its place in it at
+       a little more than the marker's speed, so they follow it round */
+    float x = mx, y = my;
+    if (k) {
+        int cnt = 0; for (int i = 0; i < 8; i++) if (R32(WP_ENTRY_TABLE + 4 * (uint32_t)i)) cnt++;
+        int others = cnt > 1 ? cnt - 1 : 1;
+        float a = -1.5707963f + 6.2831853f * (float)(k - 1) / (float)others + (others > 1 ? 0.0f : 3.1415926f);   /* (one other: behind; more: spread round, the first below) */
+        float tx = mx + MAP_RING_R * cosf(a), ty = my + MAP_RING_R * 0.55f * sinf(a);   /* (the ring flattened: the map seen from above and in front) */
+        if (MP.pl[n].lx == 0 && MP.pl[n].ly == 0) { x = tx; y = ty; }
+        else {
+            float ddx = tx - MP.pl[n].lx, ddy = ty - MP.pl[n].ly, d = sqrtf(ddx * ddx + ddy * ddy);
+            x = MP.pl[n].lx; y = MP.pl[n].ly;
+            if (d > MAP_RING_SPEED) { x += ddx / d * MAP_RING_SPEED; y += ddy / d * MAP_RING_SPEED; } else { x = tx; y = ty; }
+        }
+    }
     float dx = x - MP.pl[n].lx, dy = y - MP.pl[n].ly;
     int moving = MP.pl[n].lx != 0 && (fabsf(dx) > 0.01f || fabsf(dy) > 0.01f);
     MP.pl[n].lx = x; MP.pl[n].ly = y;
