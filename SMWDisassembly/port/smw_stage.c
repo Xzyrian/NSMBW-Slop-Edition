@@ -138,6 +138,7 @@ static struct {
     int bg_w, bg_h; float bg_x0, bg_y0, l1_x0, l1_y0;   /* layer 2's picture; its and layer 1's scroll as SMW had them */
     int placed; float lx, ly;                    /* the level's top left in NSMBW's world (y down) */
     int goal_x, goal_y, goal_secret;             /* the goal tape (sprite $7B): its column's left (SMW's tape X - 8), its Y; -1 none */
+    int goal_t;                                  /* (a player through it: frames since; 0 none - reset with each level) */
 } L RT_LOCAL;
 #define TEX_H_MAX 1024
 static uint32_t atlas[256 * TEX_H_MAX] RT_LOCAL;
@@ -181,7 +182,7 @@ static int capture(void) {
     /* the goal tape: the level's sprite list (SpriteDataPtr $CE, a header byte, then YYYYEEsy
        XXXXSSSS number to $FF - LoadSpriteLoopStrt). InitGoalTape: its zone from X - 8, 16 wide,
        above its Y; the EE bits (into SpriteYPosHigh, $187B) make it the secret exit */
-    L.goal_x = -1;
+    L.goal_x = -1; L.goal_t = 0;
     {   uint32_t p = (uint32_t)(w[0xCE] | w[0xCF] << 8 | w[0xD0] << 16) + 1;
         for (int k = 0; k < 128; k++, p += 3) {
             uint8_t b0 = romb(p); if (b0 == 0xFF) break;
@@ -566,13 +567,12 @@ void smw_stage_player_draw(ppc_context *ctx, uint8_t *base, uint32_t pl) {
             int at, kind; if (q && sscanf(q, "%d:%d", &at, &kind) == 2 && ++since == at) {
                 used++; rt_log("smw", "stage: test exit (kind %d)", kind);
                 gcall(ctx, base, A_STAGE_NEXT_SCENE, 4, 3, 0, (uint32_t)kind, kind == 1 ? 2 : 1); } } }
-    {   static int goal_t; static uint32_t goal_scene;                  /* (the goal tape: a player through its column above it - GoalTape; SMW's map, its normal or secret exit) */
-        if (goal_scene != L.scene) { goal_scene = L.scene; goal_t = 0; }
+    {                                                                    /* (the goal tape: a player through its column above it - GoalTape; SMW's map, its normal or secret exit) */
         if (L.placed && L.goal_x >= 0 && leave_mode < 0 && !leaving) {
             float x = RF(pl + PL_POS) - L.lx, y = -RF(pl + PL_POS + 4) - L.ly;
-            if (!goal_t && x - L.goal_x >= 0 && x - L.goal_x < 16 && y - 16 <= L.goal_y + 16) {
-                goal_t = 1; rt_log("smw", "stage: player %d through the goal (x %.1f, y %.1f)", (int8_t)R8(pl + PL_PLR_NO) + 1, x, y); }
-            if (goal_t && (int8_t)R8(pl + PL_PLR_NO) == 0 && ++goal_t > 90) {   /* (a moment, then out: NSMBW's wipe) */
+            if (!L.goal_t && x - L.goal_x >= 0 && x - L.goal_x < 16 && y - 16 <= L.goal_y + 16) {
+                L.goal_t = 1; rt_log("smw", "stage: player %d through the goal (x %.1f, y %.1f)", (int8_t)R8(pl + PL_PLR_NO) + 1, x, y); }
+            if (L.goal_t && (int8_t)R8(pl + PL_PLR_NO) == 0 && ++L.goal_t > 90) {   /* (a moment, then out: NSMBW's wipe) */
                 leave_mode = L.goal_secret ? 2 : 1;
                 gcall(ctx, base, A_STAGE_NEXT_SCENE, 4, 3, 0, 2, 5);
             }
@@ -597,7 +597,7 @@ void smw_stage_player_draw(ppc_context *ctx, uint8_t *base, uint32_t pl) {
         if (g >= LH) { g = LH - 1; while (g > 0 && tile_solid(L.tile[(g - 1) * L.w + col])) g--; }
         L.lx = px - (col * 16 + 8); L.ly = -py - g * 16;
         L.lx = floorf(L.lx / 16.0f + 0.5f) * 16.0f; L.ly = ceilf(L.ly / 16.0f) * 16.0f;   /* (on NSMBW's 16-unit grid: as smb3_stage.c) */
-        L.placed = 1; L.scene = R32(BG_GM);
+        L.placed = 1; L.scene = R32(BG_GM); L.goal_t = 0;   /* (the goal's count with each level: the stage's dBgGm_c is at the same address every time, so it told no level from the last - issue #68) */
         empty_course();
         rt_log("smw", "stage: player 1 at (%.1f, %.1f): SMW level %02X placed at (%.1f, %.1f): column %d, ground row %d (SMW's start %d, %d)", px, py, L.level, L.lx, L.ly, col, g, L.sx, L.sy);
     }

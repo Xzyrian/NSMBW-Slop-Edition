@@ -193,6 +193,7 @@ void smw_frame(void) {
         frames++;
         {   uint8_t *w = snes_wram_ptr();
             if (dark && w[RAM_GAME_MODE] >= 0x0D && w[RAM_GAME_MODE] <= 0x0E) dark = 0;   /* (the map fading in: shown) */
+            if (dark && w[0x0109] && w[RAM_GAME_MODE] >= 0x11 && w[RAM_GAME_MODE] <= 0x14) dark = 0;   /* (a new file's intro - OverworldOverride: "Welcome to Dinosaur Land" - shown, on SMW's own screen: issue #67) */
             if (w[RAM_GAME_MODE] == 0x14 && !w[0x0109] && rt_setting("smw_stage", 1)) {   /* (OverworldOverride: the intro stays SMW's) */
                 held = 1; rt_log("smw", "level %02X started: held for the NSMBW stage", w[0x13BF]); } }
         if (memcmp(snes_sram_ptr(), srm_written, sizeof srm_written)) {   /* SMW saved: to its file */

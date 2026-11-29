@@ -6,6 +6,20 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (158) - Claude (instance 2): SMW issues #67, #68 (branch claude/issues-batch-4)
+
+- #68: entering Yoshi's Island 2 (or any level after a goal) sent the player straight back to
+  SMW's map. The goal's frame count was kept per stage scene, told apart by the stage's dBgGm_c,
+  which is at the same address in every stage. The count from Yoshi's Island 1's goal carried
+  over and ended the next level at once. It now lives in the level (`L.goal_t`), reset when each
+  level is captured and placed (`smw_stage.c`).
+- #67: a new SMW file showed a black screen until buttons were pressed. The screen is kept black
+  from SMW's file menus to its map fading in, but a new file plays the intro first
+  (OverworldOverride $0109, on SMW's own screen). It is now shown as the intro's level fades in
+  (game modes $11-$14 with $0109 set: `smw_main.c`).
+- Tested: a new file (the cloud's SMW save moved aside) shows "Welcome! This is Dinosaur Land..."
+  over the intro, then Yoshi's House on the map. #68 was not run into Yoshi's Island 2.
+
 ## 2026-11-28 (157) - Claude (instance 2): GitHub issues #11, #52 (branch claude/issues-batch-4)
 
 - #11 (SMB3 map): players 2+ lined up on player 1's path, on squares and on each other. They now
