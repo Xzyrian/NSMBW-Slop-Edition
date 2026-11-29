@@ -47,6 +47,7 @@ static struct {
 } BT;
 static struct { int on, boom, x, y, xvel, yvel, xfrac, yfrac, var1, var2, var3, timer, data; } ham[NHAM];   /* (boom: a boomerang - SOBJ_BOOMERANG) */
 
+static void bt_clear_projectiles(void) { memset(ham, 0, sizeof ham); }
 static int bt_rand(void) { BT.rnd = BT.rnd * 1103515245u + 12345u; return (int)(BT.rnd >> 16) & 0xFF; }   /* (RandomN) */
 static void bt_reset(void) { int on = BT.on, via = BT.via, item = BT.item, s0 = BT.slot0, pics = BT.pics, mg = BT.mg_slot; memset(&BT, 0, sizeof BT);
     BT.on = on; BT.via = via; BT.item = item; BT.slot0 = s0; BT.pics = pics; BT.mg_slot = mg; BT.rnd = 0x1234567u; memset(ham, 0, sizeof ham); }

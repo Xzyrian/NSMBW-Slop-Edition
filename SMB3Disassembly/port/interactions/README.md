@@ -25,7 +25,7 @@ Missing (GitHub issues filed 2026-11-28, CHANGELOG 147):
    by SMB3's objects. SMB3's own rule (PlayerProj_HitObject) is that one fireball kills every
    enemy in World 1. Tested: a Fire player's fireballs went through a Goomba, which then hurt
    him.
-2. **The goal card doesn't do all of ObjHit_EndLevelCard (E37)** - #57. No coin pops out of each
+2. ~~**The goal card doesn't do all of ObjHit_EndLevelCard (E37)** - #57.~~ Fixed, CHANGELOG 154. No coin pops out of each
    enemy. Hammers, boomerangs and Micro-Goombas stay. The star and the P-switch run on.
 3. **One power-up per player (B31)** is an agreed exception (rule 6) that isn't built: still one
    item - #58.

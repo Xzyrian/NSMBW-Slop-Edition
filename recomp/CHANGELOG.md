@@ -6,6 +6,27 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (154) - Claude (instance 2): the goal card does all of ObjHit_EndLevelCard (issue #57)
+
+Next on PINNED.txt. `goal_take` (`smb3_stage_enemies.inc`) now does what SMB3's
+ObjHit_EndLevelCard does (prg002):
+- **Coins:** each object on screen poofs and a coin pops out where it was (SOBJ_POPPEDOUTCOIN,
+  `gcoins` in `smb3_stage.c`: Y velocity -$28, gravity 2 a frame, SObj_CoinOrDebris). At $20 it
+  goes: a coin earned (a life at 100) and 1000 points. The coin sound plays once, as they come
+  out. Objects off screen are deleted, as before.
+- **Special objects cleared:** Piranha fireballs (as before), hammers and boomerangs
+  (`bt_clear_projectiles`) and Micro-Goombas (`mg_reset`).
+- **The rest of the reset:**
+  - Player_StarInv 0: NSMBW's endStar (dAcPy_c, 0x80145C50) on each player; NSMBW's own goal
+    pole does the same (initDemoGoalBase).
+  - Level_PSwitchCnt 0: a running P-switch stops and its tiles go back.
+  - Kill_Tally 0 for every player. A carried shell or block of ice is let go.
+- Not done: Level_AScrlConfig (the port has no counterpart).
+- Tested: 1-1 with the card added near the start (SMB3_STAGE_TEST_OBJ=41,12,22,
+  SMB3_STAGE_TEST_CARD=1). The level's first Goomba poofed, its coin rose and spun, then 1000 and
+  coins 1 (frame dumps).
+  - Not run: a star, a P-switch or hammers at the card.
+
 ## 2026-11-28 (153) - Claude (instance 2): NSMBW-only actions against SMB3's enemies (issue #55, rule (a))
 
 User: "Start with issue #55, using my decision rule (a)": the enemy gets the result NSMBW's own

@@ -15,7 +15,7 @@ we will revisit it")
    Bugs and missing rules:
    - #56  DONE (CHANGELOG 150). Players' fireballs passed through every SMB3 enemy. SMB3's rule:
           PlayerProj_HitObject (prg007) - one fireball kills, 200 points. Tested: it fails.
-   - #57  Goal card: no coin pops out of the enemies; hammers, boomerangs, Micro-Goombas, the
+   - #57  DONE (CHANGELOG 154). Goal card: no coin pops out of the enemies; hammers, boomerangs, Micro-Goombas, the
           star and the P-switch aren't cleared (ObjHit_EndLevelCard, prg002).
    - #58  One power-up per player (agreed exception, rule 6) isn't built: NITEM 1.
    - #59  SMB3's objects keep moving through NSMBW's power-up freeze and a death.
@@ -28,7 +28,7 @@ we will revisit it")
    - #46  (comment) The Toad House chest uses C's unseeded rand(): likely why it's always a
           mushroom; also breaks save states / online play.
 
-   Next step suggested: #57 (the goal card), then down the list.
+   Next step suggested: #58 (one power-up per player), then down the list.
 
 2. GitHub issues claimed in TODO.md but not done yet
    - #30  SMB1 Mario on the maps: invisible on SMB3's map; on every map small SMB1 Mario,

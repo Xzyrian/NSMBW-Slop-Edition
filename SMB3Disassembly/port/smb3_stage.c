@@ -1195,6 +1195,30 @@ static void coin_get(int who) {                   /* (Coins_Earned; 100: a life,
     sfx_level1(SFX1_COIN);                       /* (PRG008_B604 a coin touched, PRG000_C4A7 one out of a block) */
     SG.coins++; if (SG.coins >= 100) { SG.coins -= 100; give_life(who); sfx_level1(SFX1_1UP); rt_log("smb3", "100 coins: 1-up for player %d", who + 1); }
 }
+/* the goal's coins (ObjHit_EndLevelCard: each object on screen poofs and SOBJ_POPPEDOUTCOIN
+   comes out where it was - Y velocity -$28, no X; SObj_CoinOrDebris: gravity 2 a frame; at $20
+   it goes, a coin earned (no sound: the coin sound plays once as they come out) and 1000 points
+   (score $89) - issue #57) */
+#define NGCOIN 5
+static struct { int on, x, y, yvel, yfrac, var1, who; } gcoins[NGCOIN];
+static void gcoin_pop(int k, int x, int y, int who) {
+    if (k < 0 || k >= NGCOIN) return;
+    gcoins[k].on = 1; gcoins[k].x = x; gcoins[k].y = y; gcoins[k].yvel = -0x28; gcoins[k].yfrac = 0; gcoins[k].var1 = 0; gcoins[k].who = who;
+}
+static void gcoins_frame(void) {
+    for (int k = 0; k < NGCOIN; k++) {
+        if (!gcoins[k].on) continue;
+        gcoins[k].var1++;
+        int p = gcoins[k].y * 16 + gcoins[k].yfrac + gcoins[k].yvel; gcoins[k].y = p >> 4; gcoins[k].yfrac = p & 15;   /* (SObj_AddYVelFrac) */
+        if (gcoins[k].yvel < 0 || gcoins[k].yvel < 0x6E) gcoins[k].yvel += 2;
+        if (gcoins[k].yvel >= 0x20) {
+            int who = gcoins[k].who; gcoins[k].on = 0;
+            SG.coins++; if (SG.coins >= 100) { SG.coins -= 100; give_life(who); sfx_level1(SFX1_1UP); }   /* (INC Coins_Earned) */
+            score_pop(9, gcoins[k].x, gcoins[k].y, who);                     /* (1000) */
+            rt_log("smb3", "goal: a coin earned (coins %d)", SG.coins);
+        }
+    }
+}
 static void pop_coin(int tx, int ty) {           /* LATP_CoinCommon -> PRG000_C49B: 4 slots, else the last */
     coin_get(hit_who);
     int i = 0; while (i < NPOP && pops[i].on) i++; if (i == NPOP) i = NPOP - 1;
@@ -1729,7 +1753,7 @@ static void raccoon_anchor(ppc_context *ctx, uint8_t *base, uint32_t pl) {
 #include "smb3_stage_frog.inc"
 static void blocks_reset(void) {
     frog_reset();
-    memset(items, 0, sizeof items); memset(rising, 0, sizeof rising); memset(bumps, 0, sizeof bumps); memset(pops, 0, sizeof pops);
+    memset(items, 0, sizeof items); memset(rising, 0, sizeof rising); memset(bumps, 0, sizeof bumps); memset(pops, 0, sizeof pops); memset(gcoins, 0, sizeof gcoins);
     memset(scores, 0, sizeof scores); memset(rc, 0, sizeof rc); memset(pm, 0, sizeof pm); for (int i = 0; i < 8; i++) rc[i].hold = -1; memset(busts, 0, sizeof busts); memset(&b10, 0, sizeof b10); b10.id = -1; if (!keep_counters) { SG.coins = 0; SG.score = 0; memset(SG.cards, 0, sizeof SG.cards); }
     if (poof.t || chg_any()) W8(EXEC_STOP_REQ, (uint8_t)(R8(EXEC_STOP_REQ) & 0xF0));
     memset(&poof, 0, sizeof poof); memset(&chg, 0, sizeof chg); memset(nb, 0, sizeof nb); memset(&PS, 0, sizeof PS); memset(wb, 0, sizeof wb);
@@ -1913,7 +1937,7 @@ static void proc_draw(ppc_context *ctx, uint8_t *base) {
     gx_setup(ctx, base);
     /* the tiles that show: from the camera's middle +- 2 screens */
     float zt = pz - 400.0f, zs = pz - 410.0f;
-    int nx = 0; for (int i = 0; i < NPOP; i++) nx += pops[i].on; for (int i = 0; i < NITEM; i++) nx += items[i].on; for (int i = 0; i < NBUMP; i++) nx += bumps[i].on;
+    int nx = 0; for (int i = 0; i < NPOP; i++) nx += pops[i].on; for (int k = 0; k < NGCOIN; k++) nx += gcoins[k].on; for (int i = 0; i < NITEM; i++) nx += items[i].on; for (int i = 0; i < NBUMP; i++) nx += bumps[i].on;
     for (int i = 0; i < NBUST; i++) nx += busts[i].on * 4; for (int i = 0; i < NSCORE; i++) nx += scores[i].value ? 2 : 0;
     for (int i = 0; i < 8; i++) nx += RC_SHOWN(i) ? 3 : 0;
     nx += objs_quads() + th_quads() + bt_quads() + mg_quads();
@@ -1937,6 +1961,10 @@ static void proc_draw(ppc_context *ctx, uint8_t *base) {
         SLOT_UV(sl, u0, v0);
         float x0 = L.lx + bumps[i].tx * 16, y0 = -(L.ly + bumps[i].ty * 16 + (bumps[i].y16 >> 4));
         quad(x0, y0, x0 + 16, y0 - 16, zt + 1.5f, u0, v0, u0 + 16 / 256.0f, v0 + 16 / (float)tex_h);
+    }
+    for (int k = 0; k < NGCOIN; k++) if (gcoins[k].on) {                 /* the goal's coins: X + 4, PUpCoin_Patterns by Var1 / 4 */
+        int f = (gcoins[k].var1 >> 2) & 3;
+        half_quad(H_COIN0 + f, gcoins[k].x + 4, gcoins[k].y, zt + 2, f == 1, 0);
     }
     for (int i = 0; i < NPOP; i++) if (pops[i].on) {                     /* coins out of blocks: frame (counter / 4) % 4, the 2nd mirrored */
         int f = (pops[i].counter >> 2) & 3;

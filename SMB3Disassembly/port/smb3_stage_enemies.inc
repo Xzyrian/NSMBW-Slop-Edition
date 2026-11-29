@@ -53,6 +53,8 @@ static int objs_started;
 static int held_by(int n);
 static void carry_begin(int n);
 static void plats_off(void);                     /* (smb3_stage_platforms.inc) */
+static void plat_col_off(int i);
+static void bt_clear_projectiles(void);          /* (smb3_stage_battle.inc: the hammers and boomerangs) */
 static void th_reset(void);                      /* (smb3_stage_toadhouse.inc) */
 static void th_frame(void);
 static void bt_reset(void);                      /* (smb3_stage_battle.inc) */
@@ -608,14 +610,28 @@ static int do_time_bonus(void) {
     sfx_level1(SFX1_BLIP);                       /* (PRG000_C43C: the tick) */
     return 1;
 }
+#define A_END_STAR 0x80145C50u                   /* dAcPy_c::endStar */
 static void goal_take(obj_t *o, int n) {
     extern uint64_t g_frames_presented; (void)g_frames_presented;
     uint32_t bg = R32(BG_PARAM_P); float l = bg ? RF(bg + 56) - L.lx : -1e9f, r = bg ? l + RF(bg + 64) : 1e9f;
-    for (int i = 0; i < NOBJ; i++) {                                     /* (the enemies on screen: a puff) */
+    /* ObjHit_EndLevelCard (issue #57): Player_StarInv, Kill_Tally, Level_PSwitchCnt 0; every special
+       object gone (Piranha fireballs, hammers, boomerangs, Micro-Goombas); each object on screen
+       poofs with a coin popping out where it was (the coin sound once), the rest deleted */
+    int coins = 0;
+    for (int i = 0; i < NOBJ; i++) {
         obj_t *p = &ob[i]; if (p == o || p->state == OS_DEAD) continue;
-        if (p->x + 16 >= l && p->x <= r) { p->state = OS_POOF; p->timer = 0x1F; } else p->state = OS_DEAD;
+        if (p->x + 16 >= l && p->x <= r) { p->state = OS_POOF; p->timer = 0x1F; gcoin_pop(i, p->x, p->y, n); coins++; }
+        else p->state = OS_DEAD;
+        p->holder = -1; plat_col_off(i);
     }
-    memset(fire, 0, sizeof fire);
+    if (coins) sfx_level1(SFX1_COIN);
+    memset(fire, 0, sizeof fire); bt_clear_projectiles(); mg_reset();
+    for (int k = 0; k < 8; k++) {
+        kill_tally[k] = 0;
+        if (pp[k].pl && pp[k].mdlcarry) { pp[k].mdlcarry = 0; gcall(blk_ctx, blk_base, A_CANCEL_CARRY, 2, pp[k].pl, 0); }
+        if (pp[k].pl) gcall(blk_ctx, blk_base, A_END_STAR, 1, pp[k].pl);   /* (Player_StarInv 0: NSMBW's endStar - its own goal does the same, daPlBase_c::initDemoGoalBase) */
+    }
+    if (PS.cnt) { PS.cnt = 0; pswitch_swap(0); }                         /* (Level_PSwitchCnt 0: the coins and bricks back) */
     goal.kind = o->frame % 3 + 1; goal.phase = 1; goal.msg = 0;
     o->xvel = -1; o->yvel = -0x28; o->var4 = 4;
     int k = 0; while (k < 3 && SG.cards[k]) k++; if (k < 3) SG.cards[k] = goal.kind;   /* Player_GetCard */
@@ -974,6 +990,7 @@ static void objs_frame(void) {
         fires_frame(l, r);
         objs_fireballs();                                                /* (the players' fireballs: issue #56) */
         objs_iceballs();                                                 /* (the Ice players' ice balls: issue #55) */
+        gcoins_frame();                                                  /* (the goal's coins: issue #57) */
         bt_frame(l, r);                                                  /* (a map brother's battle: the hammers, the treasure box) */
         mgs_frame(l, r);                                                 /* (Micro-Goombas) */
     }
