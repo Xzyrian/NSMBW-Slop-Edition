@@ -720,6 +720,17 @@ static void smb1_picture_step(ppc_context *ctx, uint8_t *base, retro_t *r, uint3
     if (r->controlled) smb1_sounds(r); else { char nm[4][24]; smb1m_take_sounds(m, nm, 4); }   /* (the skid: only his own) */
 }
 
+/* SMB1 Mario on a world map (issue #30): small SMB1 Mario walking without a stop, whatever his
+   power-up - as SMB3's own map marker always animates. (SMB3's map: its players don't run their
+   own update there, so nothing else makes his picture) */
+static void smb1_map_walk(smb1_mario *m, int face_left, smb1_picture *pic) {
+    smb1m_set_size(m, 1, 0);
+    smb1_pose po = {0}; po.face_left = face_left; po.speed = face_left ? -0x18 : 0x18;
+    smb1m_pose(m, &po); smb1m_timers(m);
+    smb1m_graphics(m, SMB1_PAL_MARIO, 0, pic);
+    char nm[4][24]; smb1m_take_sounds(m, nm, 4);
+}
+
 /* effects made while a retro player runs its own code are its own: none (rt: fx_block) */
 static int fx_block;
 static retro_t *acting;              /* the retro player whose update is running (sounds made now are its) */
@@ -729,7 +740,9 @@ void hle_fn_801438A0(ppc_context *ctx, uint8_t *base) {
     uint32_t pl = ctx->r[3];
     { void smb3_stage_player_exec(uint32_t pl); smb3_stage_player_exec(pl); }   /* (the SMB3 stage: the game ran this frame - not paused, not stopped) */
     retro_t *r = retro_of(pl);
-    { int smb3_map_player_exec(ppc_context *ctx, uint8_t *base, uint32_t pl); if (smb3_map_player_exec(ctx, base, pl)) return; }   /* (the SMB3 map: its players - an NES character too - walk the map, not NSMBW's course: no physics of their own there, or they fall out of it) */
+    { int smb3_map_player_exec(ppc_context *ctx, uint8_t *base, uint32_t pl); if (smb3_map_player_exec(ctx, base, pl)) {
+        if (r && r->style == STYLE_SMB1) smb1_map_walk(&r->m1, R8(pl + PL_DIRECTION) != 0, &r->pic);   /* (his picture there: issue #30) */
+        return; } }   /* (the SMB3 map: its players - an NES character too - walk the map, not NSMBW's course: no physics of their own there, or they fall out of it) */
     if (!r) { orig_fn_801438A0(ctx, base); return; }
     r->controlled = 0;                                                  /* (set by the move step, if it runs) */
     r->in_execute = 1;
@@ -1290,12 +1303,15 @@ void hle_draw__11dPyMdlMng_cFv(ppc_context *ctx, uint8_t *base) {
     if (slot_style(slot) != STYLE_SMB3 && smb1m_available()) {   /* (SMB1 Mario: SMB1's pictures for it - walking at his walking speed) */
         int mode = (int)R32(MOD_PY_MODE + 4 * m->type), small = mode == MODE_SMALL || mode == MODE_MINI;
         if (!m->m1_on) { m->m1_on = 1; smb1m_init(&m->m1, small, m->facing_left); }
+        if (m->scene == 1) smb1_map_walk(&m->m1, m->facing_left, &m->pic);   /* (NSMBW's world map: small and walking, always - issue #30) */
+        else {
         smb1m_set_size(&m->m1, small, 0);
         smb1_pose po = {0};
         po.face_left = m->facing_left; po.in_air = m->frame == MP_JUMP; po.speed = m->frame == MP_WALK ? (m->facing_left ? -0x18 : 0x18) : 0;
         smb1m_pose(&m->m1, &po); smb1m_timers(&m->m1);
         smb1m_graphics(&m->m1, mode == MODE_FIRE ? SMB1_PAL_FIERY : mode == MODE_ICE ? SMB1_PAL_ICE : SMB1_PAL_MARIO, 0, &m->pic);
         char nm[4][24]; smb1m_take_sounds(&m->m1, nm, 4);
+        }
     }
     m->pending = 1;
     gcall(ctx, base, A_LEAF_ENTRY, 1, m->proc);

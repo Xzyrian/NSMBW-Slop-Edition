@@ -6,6 +6,22 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (154) - Claude (instance 2): GitHub issues #30, #46 (branch claude/issues-batch-3)
+
+- #30: SMB1 Mario on the world maps is small SMB1 Mario walking without a stop, whatever his
+  power-up (`smb1_map_walk`, `rt_retro.c`).
+  - On SMB3's map his own update doesn't run, so nothing made his picture and he wasn't drawn. It
+    is now made there each frame.
+  - On NSMBW's world map (`dPyMdlMng_c::draw`, scene 1) he no longer stands still, jumps or takes
+    his power-up's size.
+  - The character select keeps the old picture.
+  - Tested: SMB3's map with retro_mario = 1 - small SMB1 Mario at the start square. SMW's map
+    isn't covered yet (it shows SMW Mario).
+- #46: the Toad House's random chest used C's unseeded `rand()`, so the first value was the same
+  every run. It now uses SMB3's RandomN (held with SMB3's RAM) with the frame the chest is opened
+  on - ToadHouse_RandomItem's `RandomN & $0F`. That is also part of the saved state (save states,
+  online play). Not run in a test.
+
 ## 2026-11-28 (153) - Claude (instance 2): GitHub issues #54, #43 (branch claude/issues-batch-3)
 
 User: "lets keep working on the github issues ... commit a branch apart from main, and don't copy
