@@ -31,7 +31,7 @@ happen in an SMB3 stage (the reason given). **not checked**: needs a test or mor
 
 | ID | Reference does | We do | Status | Tested in |
 |---|---|---|---|---|
-| E10 | SMB3 (host): PlayerProj_HitObject (prg007): the fireball poofs, the kick sound, HitCount down or killed (Y -$34, X +-$0C by the fireball's way), 200 points; OAT_FIREIMMUNITY objects ignore it. NSMBW: `hitCallback_Fire` | nothing: NSMBW's fireballs (Fire Mario and Luigi, Retro Mario's) are NSMBW actors that never meet SMB3's objects. They pass through every enemy | **missing** | fireball test, CHANGELOG 147 |
+| E10 | SMB3 (host): PlayerProj_HitObject (prg007): the fireball poofs, the kick sound, HitCount down or killed (Y -$34, X +-$0C by the fireball's way), 100 points; OAT_FIREIMMUNITY objects ignore it. NSMBW: `hitCallback_Fire` | `objs_fireballs`: each NSMBW PL_FIREBALL against `ob[]` by Projectile_BBox; the fireball deleted; SMB3's outcome (issue #56) | done | 1-1 fireball test, CHANGELOG 150 |
 | E11 | NSMBW: ice ball freezes (StateID_Ice). SMB3 has no ice | nothing (passes through) | open (section 2) | - |
 | E12 | SMB3: Player_StarInv - Enemy_Kill, the kick sound, Kill_Tally score | `hit_player`: `enemy_kill`; DIESHELLED objects scored and killed too | done | - |
 | E13 | NSMBW: ice breaking | - | n.a.: nothing freezes (E11) | - |

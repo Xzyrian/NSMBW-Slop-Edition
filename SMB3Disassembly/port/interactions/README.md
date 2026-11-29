@@ -21,7 +21,7 @@ the checklist and SMB3's disassembly, plus one test: a Fire player against a Goo
 ## What the audit found
 
 Missing (GitHub issues filed 2026-11-28, CHANGELOG 147):
-1. **Player fireballs pass through every SMB3 enemy (E10, R01)** - #56. NSMBW's fireballs aren't seen
+1. ~~**Player fireballs pass through every SMB3 enemy (E10, R01)** - #56.~~ Fixed, CHANGELOG 150. NSMBW's fireballs aren't seen
    by SMB3's objects. SMB3's own rule (PlayerProj_HitObject) is that one fireball kills every
    enemy in World 1. Tested: a Fire player's fireballs went through a Goomba, which then hurt
    him.

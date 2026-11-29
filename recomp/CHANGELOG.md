@@ -6,6 +6,21 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (150) - Claude (instance 2): players' fireballs kill SMB3 enemies (issue #56)
+
+User: "returning to pinned.txt". They chose #56 first and decided #55: rule (a), NSMBW's own
+enemy's outcome, drawn with SMB3's sprites (not built yet).
+- `objs_fireballs` (`smb3_stage_enemies.inc`) finds each NSMBW PL_FIREBALL actor (Fire players,
+  Retro Mario's) each frame and runs SMB3's PlayerProj_HitObject on SMB3's objects:
+  - an object meets it in states Normal to Kicked, unless it's weapon-immune (the platforms);
+  - the hit box is the fireball's middle inside the object's Projectile_BBox;
+  - the fireball goes (NSMBW's deleteRequest);
+  - fire-immune objects are left alone;
+  - otherwise the kick sound, then a hit off Objects_HitCount or killed (Y -$34, X +-$0C), 100
+    points.
+- Tested: a Fire player in 1-1 kills the first Goomba with a fireball.
+- The interaction record (E10) and PINNED.txt are updated.
+
 ## 2026-11-28 (149) - Claude (instance 2): a master volume in the title's Options
 
 User: "add a master volume slider in the title screen settings".

@@ -509,6 +509,47 @@ static void fires_frame(float cam_l, float cam_r) {
     }
 }
 
+/* -- the players' fireballs (issue #56): NSMBW's PL_FIREBALL actors (Fire players, Retro Mario)
+      against SMB3's objects by SMB3's rule, PlayerProj_HitObject (prg007; the object's fate is the
+      host's - CHARACTERS_AND_GAMES.md rule 4): objects in a state that meets projectiles
+      (Normal ... Kicked), not weapon-immune, the fireball's middle inside the object's
+      Projectile_BBox (16 wide, $18 tall - $28 the Piranhas and brothers, $20 the Venus Fire Trap,
+      from its top left). The fireball goes (NSMBW's fBase_c::deleteRequest: it's the character's,
+      gone where it hit); fire-immune objects (the card, Toad, the box) are left alone; else the
+      kick sound, a hit off Objects_HitCount, or killed: Y velocity -$34, X +-$0C the fireball's
+      way, 100 points (Score_PopUp 5). -- */
+#define G_PROF_PL_FIREBALL   0x80323D18u         /* g_profile_PL_FIREBALL */
+#define PROF_LIST_P          0x8042A3B8u         /* fProfListMg_c::m_data_p */
+#define A_SEARCH_BY_PROF     0x80162D50u         /* fManager_c::searchBaseByProfName(profile, after) */
+#define A_DELETE_REQUEST     0x80162510u         /* fBase_c::deleteRequest */
+static void objs_fireballs(void) {
+    static uint32_t prof; static int looked;
+    if (!looked) { looked = 1; uint32_t t = R32(PROF_LIST_P); for (uint32_t i = 0; t && i < 1200; i++) if (R32(t + 4 * i) == G_PROF_PL_FIREBALL) { prof = i; break; }
+                   rt_log("smb3", "fireballs: PL_FIREBALL is profile %u", prof); }
+    if (!prof) return;
+    uint32_t done[16]; int nd = 0;
+    for (uint32_t fb = gcall(blk_ctx, blk_base, A_SEARCH_BY_PROF, 2, prof, 0); fb && nd < 16; fb = gcall(blk_ctx, blk_base, A_SEARCH_BY_PROF, 2, prof, fb)) {
+        done[nd++] = fb;
+        int fx = (int)floorf(RF(fb + PL_POS) - L.lx), fy = (int)floorf(-RF(fb + PL_POS + 4) - L.ly);
+        int vx = RF(fb + PL_SPEED) < 0 ? -1 : 1;
+        for (int i = 0; i < NOBJ; i++) {
+            obj_t *o = &ob[i];
+            if (o->state < OS_NORMAL || o->state > OS_KICKED || obj_platform(o->id)) continue;   /* (Obj2Obj_EnByState; OAT_WEAPONIMMUNITY) */
+            int bh = o->id == OBJ_VENUSFIRETRAP ? 0x20 : (obj_piranha(o->id) || obj_bro(o->id)) ? 0x28 : 0x18;
+            if (fx < o->x || fx >= o->x + 16 || fy < o->y || fy >= o->y + bh) continue;
+            gcall(blk_ctx, blk_base, A_DELETE_REQUEST, 1, fb);                          /* (PlayerProj_ChangeToPoof) */
+            if (obj_inert(o->id)) break;                                                  /* (OAT_FIREIMMUNITY) */
+            sfx_player(SFXP_KICK);
+            if (o->hits) { o->hits--; break; }                                            /* (Objects_HitCount) */
+            o->yvel = -0x34; o->xvel = vx > 0 ? 0x0C : -0x0C; o->holder = -1;
+            int n = near_pl(o); score_pop(5, o->x, o->y - 16, n);
+            o->state = OS_KILLED;
+            rt_log("smb3", "enemy: a fireball kills %02X", o->id);
+            break;
+        }
+    }
+}
+
 /* -- the goal (prg002 ObjNorm_EndLevelCard / ObjHit_EndLevelCard): the card turns mushroom,
       flower, star every 8 frames; taken, every enemy on screen goes in a puff, the clock stops,
       the card flies up (-$28) and the messages come ($60 frames: "COURSE CLEAR!" at $1E, "YOU
@@ -698,6 +739,7 @@ static void objs_frame(void) {
             } }
         objs_spawn_delete(l, r);
         fires_frame(l, r);
+        objs_fireballs();                                                /* (the players' fireballs: issue #56) */
         bt_frame(l, r);                                                  /* (a map brother's battle: the hammers, the treasure box) */
         mgs_frame(l, r);                                                 /* (Micro-Goombas) */
     }
