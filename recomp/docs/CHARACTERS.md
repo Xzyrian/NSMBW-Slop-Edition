@@ -121,6 +121,11 @@ the cards.
 - Testing: `RT_AUTOPRESS_FILE` / `RT_FRAME_FILE` driver; the grid logs `[charsel] open ...` and
   `[charsel] choose ...`.
 
+## Character packs (2026-11-28)
+
+Characters can also come from files alone: `game/mod/characters/<id>/character.ini` (+ a model per
+body). They follow the built-in roster; see `docs/CHARACTER_PACKS.md`.
+
 ## Next
 
 1. **Per-character data instead of per-type** (lives, power-up, items): today they belong to

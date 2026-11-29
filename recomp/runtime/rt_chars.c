@@ -27,21 +27,14 @@
  * character shows ui/characters/<id>/portrait.png (also overrides those four when present),
  * swapped into the card's Mario picture pane (its TexMap points at our texture). */
 #include "rt.h"
+#include "rt_charpack.h"
 RT_STATE_FILE                                   /* (this file's variables are part of a save state: rt_state.c) */
 
 /* ---- the roster ---- */
 enum { MARIO, LUIGI, BLUE_TOAD, YELLOW_TOAD, TOADETTE, PURPLE_TOADETTE, ORANGE_TOAD, BLACK_TOAD, BODY_COUNT };
 enum { STYLE_NORMAL, STYLE_SMB1, STYLE_SMW, STYLE_SM64, STYLE_SMB3 };
-typedef struct {
-    const char *id, *name;
-    int body;            /* its own player type, or -1: borrows one */
-    int prefer;          /* the body to borrow first (body < 0) */
-    int style;
-    const char *family;  /* singleplayer grid (rt_charsel.c): one tile per family - the id of the
-                            family's first character, or 0: its own family */
-    const char *variant; /* its name on the family's variant row (0: "Normal") */
-} chara_t;
-static const chara_t ROSTER[] = {
+/* chara_t: rt_charpack.h */
+const chara_t chars_builtin[] = {   /* the built-in characters; character packs (rt_charpack.c) follow them */
     {"mario",       "Mario",              MARIO,           0, STYLE_NORMAL},
     {"luigi",       "Luigi",              LUIGI,           0, STYLE_NORMAL},
     {"ala_gold",    "Ala Gold",           YELLOW_TOAD,     0, STYLE_NORMAL},
@@ -56,7 +49,9 @@ static const chara_t ROSTER[] = {
     {"retro_smw",   "Retro Mario (SMW)",  -1, MARIO,           STYLE_SMW,  "mario", "SMW"},    /* (style: to make) */
     {"retro_sm64",  "Retro Mario (SM64)", -1, MARIO,           STYLE_SM64, "mario", "SM64"},   /* (style: to make) */
 };
-#define CHAR_COUNT ((int)(sizeof ROSTER / sizeof ROSTER[0]))
+const int chars_builtin_count = (int)(sizeof chars_builtin / sizeof chars_builtin[0]);
+#define ROSTER (chars_roster())              /* built-in + packs (rt_charpack.c) */
+#define CHAR_COUNT (chars_roster_count())
 #define TITLE_CHARS 5                 /* the first five are on the title screen */
 #define OPT_HIGH 4                    /* mOption of character 0 */
 #define OPT_LOW (OPT_HIGH - (CHAR_COUNT - 1))
@@ -395,13 +390,18 @@ void hle_mod_fn_2_1290(ppc_context *ctx, uint8_t *base) { arrow_call(ctx, base, 
 
 /* ======================================================= portraits */
 typedef struct { int state; uint32_t tex; int w, h; } portrait_t;     /* state 0 untried, 1 ok, -1 none */
-static portrait_t portraits[32];
+static portrait_t portraits[CHARS_MAX];
+/* ui/characters/<id>/portrait.png; a pack character's own folder's first (mod/characters/<id>/) */
+static void portrait_path(int c, char *path, int n) {
+    if (chars_pack_path(c, "portrait.png", path, n)) { FILE *f = fopen(path, "rb"); if (f) { fclose(f); return; } }
+    snprintf(path, (size_t)n, "%s/ui/characters/%s/portrait.png", g_root, ROSTER[c].id);
+}
 static uint32_t tex_next = CM_TEX;
 static portrait_t *portrait(int c) {
     portrait_t *p = &portraits[c];
     if (p->state) return p->state > 0 ? p : NULL;
     p->state = -1;
-    char path[1200]; snprintf(path, sizeof path, "%s/ui/characters/%s/portrait.png", g_root, ROSTER[c].id);
+    char path[1200]; portrait_path(c, path, sizeof path);
     int w, h; uint32_t *px = ui_load_png(path, &w, &h);
     if (!px) return NULL;
     int tw = (w + 3) & ~3, th = (h + 3) & ~3;
@@ -461,7 +461,7 @@ static int layout_picture(int c) {
 /* ---- the grid's tile pictures (rt_charsel.c): ui/characters/<id>/portrait.png, or for the
    characters the card layout has pictures of (Mario, Luigi, the two Toads), that picture -
    decoded from the layout's texture the first time the card is drawn ---- */
-static int tile_tex[32], tile_tried[32], tile_w[32], tile_h[32];
+static int tile_tex[CHARS_MAX], tile_tried[CHARS_MAX], tile_w[CHARS_MAX], tile_h[CHARS_MAX];
 static int layout_tex_of(uint32_t pane, int *w, int *h) {
     uint32_t tm = pane_texmap(pane);
     if (!tm || ours(R32(tm))) return 0;
@@ -475,7 +475,7 @@ static int layout_tex_of(uint32_t pane, int *w, int *h) {
 }
 int chars_tile_texture(int c);
 static void tiles_from_card(uint32_t cc) {
-    for (int c = 0; c < CHAR_COUNT && c < 32; c++) {
+    for (int c = 0; c < CHAR_COUNT && c < CHARS_MAX; c++) {
         if (chars_tile_texture(c) || tile_tried[c] == 2) continue;      /* (portrait.png first) */
         int lp = layout_picture(c);
         if (lp > 0 || lp < 0) {
@@ -487,10 +487,10 @@ static void tiles_from_card(uint32_t cc) {
 }
 /* the tile picture of character c (0: none yet) */
 int chars_tile_texture(int c) {
-    if (c < 0 || c >= CHAR_COUNT || c >= 32) return 0;
+    if (c < 0 || c >= CHAR_COUNT || c >= CHARS_MAX) return 0;
     if (!tile_tex[c] && !tile_tried[c]) {
         tile_tried[c] = 1;
-        char path[1200]; snprintf(path, sizeof path, "%s/ui/characters/%s/portrait.png", g_root, ROSTER[c].id);
+        char path[1200]; portrait_path(c, path, sizeof path);
         int w, h; uint32_t *px = ui_load_png(path, &w, &h);
         if (px) { tile_tex[c] = ui_register_texture(px, w, h); tile_w[c] = w; tile_h[c] = h; tile_tried[c] = 2; free(px); }
     }

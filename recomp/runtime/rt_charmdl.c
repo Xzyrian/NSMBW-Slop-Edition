@@ -24,6 +24,7 @@
  * smb3/mario.brres, so Mario lost the Raccoon's open hands.) */
 #include "rt.h"
 #include "rt_powerup.h"
+#include "rt_charpack.h"
 RT_STATE_FILE                                   /* (this file's variables are part of a save state: rt_state.c) */
 
 #define MDL_MEM          0x81C00000u
@@ -61,11 +62,11 @@ uint32_t rt_charmdl_frog_res(void) { return files[F_SMB3_MARIO].state > 0 ? file
 static uint32_t mem_next = MDL_MEM;
 static uint32_t mem2_next = MDL_MEM2;
 
-static uint32_t brres(ppc_context *ctx, uint8_t *base, int i) {
-    brres_t *f = &files[i];
-    if (f->state) return f->state > 0 ? f->addr : 0;
-    f->state = -1;
-    char path[1200]; snprintf(path, sizeof path, "%s/mod/characters/%s", g_root, f->file);
+/* a model file into guest memory, set up as the game's are: its address (0: none). *state 0
+   untried, 1 loaded (*addr), -1 none */
+static uint32_t load_brres(ppc_context *ctx, uint8_t *base, const char *path, const char *label, int *state, uint32_t *addr) {
+    if (*state) return *state > 0 ? *addr : 0;
+    *state = -1;
     FILE *fp = fopen(path, "rb"); if (!fp) return 0;
     fseek(fp, 0, SEEK_END); long n = ftell(fp); fseek(fp, 0, SEEK_SET);
     uint32_t at = (mem_next + 31) & ~31u; int hi = 0;
@@ -78,10 +79,43 @@ static uint32_t brres(ppc_context *ctx, uint8_t *base, int i) {
     W32(MM_SCRATCH, at); W32(MM_SCRATCH + 4, at);
     gcall(ctx, base, A_RESFILE_INIT, 1, MM_SCRATCH);
     gcall(ctx, base, A_RESFILE_BIND, 2, MM_SCRATCH, MM_SCRATCH + 4);
-    f->addr = at; f->state = 1;
-    rt_log("chars", "model file %s: %ld KB at %08X", f->file, n / 1024, at);
+    *addr = at; *state = 1;
+    rt_log("chars", "model file %s: %ld KB at %08X", label, n / 1024, at);
     return at;
 }
+static uint32_t brres(ppc_context *ctx, uint8_t *base, int i) {
+    brres_t *f = &files[i];
+    char path[1200]; snprintf(path, sizeof path, "%s/mod/characters/%s", g_root, f->file);
+    return load_brres(ctx, base, path, f->file, &f->state, &f->addr);
+}
+
+/* ---- character packs (rt_charpack.c, docs/CHARACTER_PACKS.md): a pack character's player gets
+   the pack's model file for the body it plays on (mod/characters/<id>/<body>.brres - that body's
+   own model file with the character's model in it); on a body it has no file for, the body's own.
+   Chosen in loadResources by the model's player number (dPyMdlBase_c +0x150, set by create()
+   before the model is built). The files' addresses are part of a save state (this file's). */
+#define PM_PLAYER_NO     0x150
+static const char *const BODY_FILE[] = {"mario", "luigi", "blue_toad", "yellow_toad", "red_toad", "yoshi", "toadette", "purple_toadette", "black_toad", "orange_toad"};   /* (by model type: MT_*; const: not in a save state) */
+static int pack_state[CHARS_MAX][10];
+static uint32_t pack_addr[CHARS_MAX][10];
+int chars_of_player(int n);
+static uint32_t pack_model(ppc_context *ctx, uint8_t *base, uint32_t mdl) {
+    int n = R8(mdl + PM_PLAYER_NO), type = R8(mdl + PM_CHARA_ID);
+    if (n >= 8 || type >= 10) return 0;
+    int c = chars_of_player(n);
+    if (c < 0 || c >= CHARS_MAX || !chars_roster()[c].pack) return 0;
+    char file[64], path[1200], label[160];
+    snprintf(file, sizeof file, "%s.brres", BODY_FILE[type]);
+    if (!chars_pack_path(c, file, path, sizeof path)) return 0;
+    snprintf(label, sizeof label, "%s/%s", chars_roster()[c].id, file);
+    uint32_t at = load_brres(ctx, base, path, label, &pack_state[c][type], &pack_addr[c][type]);
+    if (!at) {
+        static int told[CHARS_MAX][10];
+        if (!told[c][type]) { told[c][type] = 1; rt_log("chars", "%s: no %s - player %d looks like the body", chars_roster()[c].id, file, n + 1); }
+    }
+    return at;
+}
+
 static int have_rd(ppc_context *ctx, uint8_t *base) {
     return brres(ctx, base, F_RD_MODEL) && brres(ctx, base, F_RD_PRCHA) && brres(ctx, base, F_RD_KRCHA);
 }
@@ -104,8 +138,12 @@ void hle_fn_800D32F0(ppc_context *ctx, uint8_t *base) {
     orig_fn_800D32F0(ctx, base);
     int id = R8(mdl + PM_CHARA_ID);
     int frog_model_of(uint32_t mdl);
+    uint32_t pack;
     if (frog_model_of(mdl) && brres(ctx, base, F_FROG_MARIO)) {          /* (the Frog's own model: see below) */
         W32(mdl + PM_RES_MODEL, files[F_FROG_MARIO].addr);
+    } else if ((pack = pack_model(ctx, base, mdl))) {                     /* (a character pack's: above) */
+        W32(mdl + PM_RES_MODEL, pack);
+        rt_log("chars", "model %08X (player %d): %s's", mdl, R8(mdl + PM_PLAYER_NO) + 1, chars_roster()[chars_of_player(R8(mdl + PM_PLAYER_NO))].name);
     } else if (id == MT_MARIO && smb3_stage_frog_model() && brres(ctx, base, F_SMB3_MARIO)) {
         W32(mdl + PM_RES_MODEL, files[F_SMB3_MARIO].addr);
     } else if (id == MT_LUIGI && smb3_stage_frog_model() && brres(ctx, base, F_SMB3_LUIGI)) {

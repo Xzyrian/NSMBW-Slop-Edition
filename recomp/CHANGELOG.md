@@ -6,6 +6,26 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (151) - Claude: character packs - characters that exist only while their files are there
+
+User: "create a mod that adds a character... the game accepts a set of files which implement
+custom characters, but without that set of files the character will not exist" (the model:
+`spunchcharmod/`, unrigged; animations: an NSMBW character's).
+- `runtime/rt_charpack.c` (new): the roster is the built-in characters, then one per
+  `game/mod/characters/<id>/character.ini` (name, body, family, variant). No folder, no character.
+  `rt_chars.c`'s `ROSTER` / `CHAR_COUNT` are that list; pack portraits from the pack's folder.
+- `runtime/rt_charmdl.c`: a pack character's player gets `<id>/<body>.brres` in loadResources (by
+  the model's player number, +0x150). Model loading is now `load_brres(path)`, shared.
+- `models/tools/build_char_pack.py` (new): unrigged `.obj` + `rig.json` -> the body's model file
+  with the model in every body slot (Super, small, Propeller, Penguin), rigid-skinned to that
+  slot's skeleton; heads emptied; textures as one atlas. Limbs are fitted to the bones (arms into
+  T-pose, wrists on the wrists), since every player animation keys every bone's translation.
+- First pack: Spunch, `game/mod/characters/spunch/` (mario.brres, luigi.brres, character.ini,
+  placeholder portrait). Not in the repo (`game/` ignored).
+- Verified: the four runtime files compile (zig cc); the model files read back with all 8 body
+  models, skinned bounds where Mario's are. **Not run in the game yet.**
+- Docs: `docs/CHARACTER_PACKS.md`.
+
 ## 2026-11-28 (150) - Claude (instance 2): players' fireballs kill SMB3 enemies (issue #56)
 
 User: "returning to pinned.txt". They chose #56 first and decided #55: rule (a), NSMBW's own
