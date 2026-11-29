@@ -62,7 +62,7 @@ static void bt_reset(void);                      /* (smb3_stage_battle.inc) */
 static void mg_reset(void);                      /* (smb3_stage_micro.inc) */
 static void as_reset(void);                      /* (smb3_stage_autoscroll.inc) */
 static int obj_bro(int id);
-static float cam_l_, cam_r_;                     /* (this frame's screen, level pixels) */
+/* (cam_l_, cam_r_: this frame's screen, level pixels - declared in smb3_stage.c, for the items) */
 static int iabs(int v) { return v < 0 ? -v : v; }
 
 /* the kinds handled; anything else in the list stays unspawned for now */
@@ -156,6 +156,20 @@ static void hit_ground(obj_t *o) { o->y = (o->y & ~15) + obj_slope_h; o->yvel = 
 static void obj_move2(obj_t *o) {                                                               /* Object_Move */
     apply_xvel(o); apply_yvel(o); world_detect(o, 4);
     o->yvel += 3; if (o->yvel >= 0 && o->yvel > 0x40) o->yvel = 0x40;   /* (OBJECT_FALLRATE, OBJECT_MAXFALL) */
+}
+/* a power-up in a slope level (issue #60): Object_InteractWithWorld as the enemies have it -
+   Object_Move with the slopes' shapes, Object_HitGround at the slope's height, the ceiling's
+   rebound 4, a wall turns it */
+static void item_move_slopes(item_t *it) {
+    obj_t t; memset(&t, 0, sizeof t);
+    t.state = OS_NORMAL; t.x = it->x16 >> 4; t.y = it->y16 >> 4; t.xfrac = it->xfrac; t.yfrac = it->yfrac;
+    t.xvel = it->xvel; t.yvel = it->yvel; t.slope = it->slope; t.det = it->det;
+    obj_move2(&t);
+    if (t.det & 4) hit_ground(&t);
+    if (t.det & 8) t.yvel = 4;
+    if (t.det & 3) t.xvel = -t.xvel;
+    it->x16 = t.x << 4; it->y16 = t.y << 4; it->xfrac = t.xfrac; it->yfrac = t.yfrac;
+    it->xvel = t.xvel; it->yvel = t.yvel; it->slope = t.slope; it->det = t.det;
 }
 static void flip_face(obj_t *o) { o->flip ^= SPR_HFLIP; }
 static void about_face(obj_t *o) { o->xvel = -o->xvel; flip_face(o); }

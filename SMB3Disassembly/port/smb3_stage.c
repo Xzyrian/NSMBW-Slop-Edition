@@ -1185,7 +1185,9 @@ static void bust_start(int tx, int ty) {
 static struct { int id, count, timer; } b10;
 /* -- items (ObjInit_/ObjNorm_ PUpMush, PUp1UpMush, StarOrSuit, FireFlower, SuperLeaf) -- */
 #define NITEM 1                                  /* (SMB3: the power-up is always object slot 5) */
-typedef struct { int on, kind, x16, y16, xvel, yvel, xfrac, yfrac, timer, timer2, var1, var2, det, flip, block_y, down, pounded; } item_t;
+typedef struct { int on, kind, x16, y16, xvel, yvel, xfrac, yfrac, timer, timer2, var1, var2, det, flip, block_y, down, pounded, slope; } item_t;
+static float cam_l_, cam_r_;                     /* (this frame's screen, level pixels: smb3_stage_enemies.inc objs_frame) */
+static void item_move_slopes(item_t *it);        /* (smb3_stage_enemies.inc: Object_Move as the enemies', in a slope level) */
 static item_t items[NITEM];
 static int mush_fall;                            /* Player_MushFall: 0 left, 1 right */
 
@@ -1358,7 +1360,19 @@ static void hit_block(int tx, int ty, int big, int star, int down) {
 /* Object_Move + Object_InteractWithWorld for a 16 x 16 item: X then Y by the velocities (4.4,
    with the fraction carried), detect (floor 4, ceiling 8, walls 1 / 2), gravity OBJECT_FALL 3 up
    to OBJECT_MAXFALL $40; on the floor: Y to the tile, stop; ceiling: Y velocity 4; wall: turn */
+static void obj_move_flat(item_t *it);
 static void obj_move(item_t *it) {
+    if (L.slopes) item_move_slopes(it);          /* (a slope level: the slopes' shapes, as the enemies walk them - issue #60) */
+    else obj_move_flat(it);
+    /* PRG001_A97C: the feet on a bumped block (TILEA_BLOCKBUMP_CLEAR) - the hop, Y velocity -$30;
+       turned round if on the tile's half it was going away from (issue #60) */
+    int x = it->x16 >> 4, y = it->y16 >> 4, tx = (x + 8) >> 4, ty = (y + 16) >> 4;
+    if (tx >= 0 && tx < L.w && ty >= 0 && ty < LH && L.tile[ty * L.w + tx] == T_BUMPCLEAR) {
+        it->yvel = -0x30; it->det &= ~4;
+        if (((x << 4) ^ it->xvel) & 0x80) it->xvel = -it->xvel;
+    }
+}
+static void obj_move_flat(item_t *it) {
     int fx = it->xfrac + it->xvel; it->x16 += fx >> 4 << 4; it->xfrac = fx & 15;   /* (whole pixels move, the fraction stays) */
     int fy = it->yfrac + it->yvel; it->y16 += fy >> 4 << 4; it->yfrac = fy & 15;
     int x = it->x16 >> 4, y = it->y16 >> 4;
@@ -1416,6 +1430,8 @@ static void items_frame(void) {
         }
         if (getenv("SMB3_STAGE_TRACE")) { extern uint64_t g_frames_presented; rt_log("smb3", "trace item %d f%llu x %d y %d xv %d yv %d t %d det %d", it->kind, (unsigned long long)g_frames_presented, it->x16 >> 4, it->y16 >> 4, it->xvel, it->yvel, it->timer, it->det); }
         if ((it->y16 >> 4) > LH * 16 + 32 || (it->x16 >> 4) < -32 || (it->x16 >> 4) > L.w * 16 + 32) it->on = 0;   /* (Object_DeleteOffScreen) */
+        else if (cam_r_ > cam_l_ && (it->kind != SPR_LEAF || !it->timer) && ((it->x16 >> 4) + 16 < (int)cam_l_ - 48 || (it->x16 >> 4) > (int)cam_r_ + 48)) {
+            it->on = 0; rt_log("smb3", "item %d: off the screen - gone", it->kind); }   /* (off the screen's sides, as the enemies go: NSMBW's wider screen, 48 out - issue #60) */
     }
 }
 static void items_touch(ppc_context *ctx, uint8_t *base, uint32_t pl, int n, float px, float py, float h) {

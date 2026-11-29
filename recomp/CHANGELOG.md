@@ -6,6 +6,24 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (162) - Claude (instance 2): SMB3 power-ups - slopes, a bumped block, off the screen (#60, on main)
+
+`smb3_stage.c` obj_move / items_frame, `smb3_stage_enemies.inc` item_move_slopes:
+- In a slope level the power-ups (mushroom, 1-up, flower, star, Frog suit) move as the enemies
+  do: Object_Move with the slopes' shapes (world_detect), Object_HitGround at the slope's height.
+  They had treated slopes as solid squares (floating above them, turning at them). Levels without
+  slopes keep the old move.
+- A power-up whose feet are on a bumped block (TILEA_BLOCKBUMP_CLEAR) hops: Y velocity -$30, and
+  turns round when on the half of the tile it was going away from (PRG001_A97C).
+- A power-up off the screen's sides (48 past NSMBW's wider screen, as the enemies) is deleted
+  (Object_DeleteOffScreen); before, only when it left the level. The Leaf is left alone while it
+  rises.
+- `cam_l_` / `cam_r_` moved to `smb3_stage.c` (before the items).
+- Tested: 1-2 from the map (SMB3_MAP_TEST_AT=20,80, a ? block by SMB3_STAGE_TEST_TILES=5,22,60):
+  the mushroom walked up the slopes, its Y following them. 1-1 (a ? block and bricks at row 23):
+  a brick bumped under the mushroom - Y velocity -48, turned round. The side delete wasn't seen in
+  a run (the mushroom stayed on screen).
+
 ## 2026-11-29 (161) - Claude (instance 2): SMB3 issues #47, #50 (on main)
 
 - **#47** (SMB3's map: power-ups): every level start made the players small (only a pipe's
