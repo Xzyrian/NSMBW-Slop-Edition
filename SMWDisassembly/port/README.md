@@ -52,7 +52,10 @@ with progress starts on the map where it was saved.
     its next level goes straight to a stage). A death with lives left starts the level again;
   - SMW's own loading of a level for a stage (game modes $10-$14) and its fade from the title to
     the map aren't shown: black until the stage's wipe or the map's fade-in.
-  Not yet: SMW's objects (? blocks, coins, items), enemies, the goal, vertical levels, lava, its
+  - the goal tape (sprite $7B, from the level's sprite list): a player through its column above it
+    ends the level - SMW's map with its normal exit (OWLevelExitMode 1; 2 with the tape's extra
+    bits, the secret exit), the map's event runs (CHANGELOG 152). No goal walk or bonus yet.
+  Not yet: SMW's objects (? blocks, coins, items), enemies, vertical levels, lava, its
   status bar; a game over goes NSMBW's way.
 
 Checked (headless, tools/smw_headless.c, and in the runtime): Nintendo Presents, the title with its

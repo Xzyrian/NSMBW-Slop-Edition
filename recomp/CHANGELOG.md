@@ -6,6 +6,22 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (152) - Claude (instance 2): SMW - the goal tape ends a level
+
+User: "lets have you continue with SMW progress". Also: `recomp/tools/cloud/` (commit 1b53010),
+the cloud sessions' build and test scripts, for a fresh session.
+- `smw_stage.c` capture: the level's sprite list (SpriteDataPtr $CE: YYYYEEsy XXXXSSSS number,
+  to $FF) gives the goal tape (sprite $7B).
+- As InitGoalTape / GoalTape set it up: its zone is 16 wide from the tape's X - 8, above its Y,
+  and its extra bits (EE) make it the secret exit.
+- A player through that zone ends the level 90 frames later, through NSMBW's own way out (its
+  wipe). SMW leaves the level with OWLevelExitMode 1 (2 for a secret exit) and runs its map's
+  event.
+- Tested: Yoshi's Island 1's tape (at 4832, 368; the test switch SMW_STAGE_TEST_GOAL=in puts the
+  player in it). Exit mode 01, back on SMW's map, the next path tile revealed.
+- Not yet: SMW's goal walk, the bonus stars, the level-clear music (SMW is silent here), the
+  midway tape.
+
 ## 2026-11-28 (151) - Claude: character packs - characters that exist only while their files are there
 
 User: "create a mod that adds a character... the game accepts a set of files which implement

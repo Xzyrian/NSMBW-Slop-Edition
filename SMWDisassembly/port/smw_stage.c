@@ -137,6 +137,7 @@ static struct {
     uint32_t backdrop;                           /* 0xAARRGGBB */
     int bg_w, bg_h; float bg_x0, bg_y0, l1_x0, l1_y0;   /* layer 2's picture; its and layer 1's scroll as SMW had them */
     int placed; float lx, ly;                    /* the level's top left in NSMBW's world (y down) */
+    int goal_x, goal_y, goal_secret;             /* the goal tape (sprite $7B): its column's left (SMW's tape X - 8), its Y; -1 none */
 } L RT_LOCAL;
 #define TEX_H_MAX 1024
 static uint32_t atlas[256 * TEX_H_MAX] RT_LOCAL;
@@ -177,6 +178,20 @@ static int capture(void) {
     }
     L.sx = w[RAM_PLAYER_X] | w[RAM_PLAYER_X + 1] << 8; L.sy = w[RAM_PLAYER_Y] | w[RAM_PLAYER_Y + 1] << 8;
     L.c0 = 0; L.c1 = L.w;
+    /* the goal tape: the level's sprite list (SpriteDataPtr $CE, a header byte, then YYYYEEsy
+       XXXXSSSS number to $FF - LoadSpriteLoopStrt). InitGoalTape: its zone from X - 8, 16 wide,
+       above its Y; the EE bits (into SpriteYPosHigh, $187B) make it the secret exit */
+    L.goal_x = -1;
+    {   uint32_t p = (uint32_t)(w[0xCE] | w[0xCF] << 8 | w[0xD0] << 16) + 1;
+        for (int k = 0; k < 128; k++, p += 3) {
+            uint8_t b0 = romb(p); if (b0 == 0xFF) break;
+            uint8_t b1 = romb(p + 1), id = romb(p + 2);
+            if (id != 0x7B) continue;
+            int scr = (b1 & 0x0F) | ((b0 & 0x02) << 3), x = (scr * 16 + (b1 >> 4)) * 16, y = ((b0 >> 4) | ((b0 & 1) << 4)) * 16;
+            L.goal_x = x - 8; L.goal_y = y; L.goal_secret = (b0 & 0x0C) != 0;
+            rt_log("smw", "stage: the goal tape at %d, %d%s", x, y, L.goal_secret ? " (the secret exit)" : "");
+            break;
+        } }
     L.side_exit = w[RAM_SIDE_EXIT] != 0;
     L.fixed = !w[0x1411] || L.side_exit;                                 /* (HorzLayer1Setting 0, or off its sides to the map: SMW shows its one screen - Yoshi's House) */
     L.edges = 0;
@@ -551,6 +566,17 @@ void smw_stage_player_draw(ppc_context *ctx, uint8_t *base, uint32_t pl) {
             int at, kind; if (q && sscanf(q, "%d:%d", &at, &kind) == 2 && ++since == at) {
                 used++; rt_log("smw", "stage: test exit (kind %d)", kind);
                 gcall(ctx, base, A_STAGE_NEXT_SCENE, 4, 3, 0, (uint32_t)kind, kind == 1 ? 2 : 1); } } }
+    {   static int goal_t; static uint32_t goal_scene;                  /* (the goal tape: a player through its column above it - GoalTape; SMW's map, its normal or secret exit) */
+        if (goal_scene != L.scene) { goal_scene = L.scene; goal_t = 0; }
+        if (L.placed && L.goal_x >= 0 && leave_mode < 0 && !leaving) {
+            float x = RF(pl + PL_POS) - L.lx, y = -RF(pl + PL_POS + 4) - L.ly;
+            if (!goal_t && x - L.goal_x >= 0 && x - L.goal_x < 16 && y - 16 <= L.goal_y + 16) {
+                goal_t = 1; rt_log("smw", "stage: player %d through the goal (x %.1f, y %.1f)", (int8_t)R8(pl + PL_PLR_NO) + 1, x, y); }
+            if (goal_t && (int8_t)R8(pl + PL_PLR_NO) == 0 && ++goal_t > 90) {   /* (a moment, then out: NSMBW's wipe) */
+                leave_mode = L.goal_secret ? 2 : 1;
+                gcall(ctx, base, A_STAGE_NEXT_SCENE, 4, 3, 0, 2, 5);
+            }
+        } }
     if (L.placed && L.side_exit && L.edges && leave_mode < 0 && !leaving) {   /* (a side exit: a player off the screen's side - SMW's map, as SubSideExit) */
         float x = RF(pl + PL_POS);
         if (x < L.edge0 + 22 || x > L.edge1 - 22) {                     /* (NSMBW keeps a player some 19 units inside its camera: at its side) */
@@ -565,6 +591,7 @@ void smw_stage_player_draw(ppc_context *ctx, uint8_t *base, uint32_t pl) {
         float px = RF(pl + PL_POS), py = RF(pl + PL_POS + 4);
         int col = (L.sx + 8) / 16; if (col < 0 || col >= L.w) col = 2;
         { const char *e = getenv("SMW_STAGE_TEST_X"); if (e && atoi(e) > 0 && atoi(e) < L.w) col = atoi(e); }   /* (testing: that column) */
+        if (getenv("SMW_STAGE_TEST_GOAL") && L.goal_x >= 48) col = L.goal_x / 16 - (getenv("SMW_STAGE_TEST_GOAL")[0] == 'i' ? 0 : 3);   /* (testing: just before the goal tape - "in": in it) */
         int g = (L.sy + 16) / 16; if (g < 0) g = 0;
         while (g < LH && !tile_solid(L.tile[g * L.w + col])) g++;
         if (g >= LH) { g = LH - 1; while (g > 0 && tile_solid(L.tile[(g - 1) * L.w + col])) g--; }
