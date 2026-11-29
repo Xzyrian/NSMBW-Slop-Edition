@@ -153,6 +153,8 @@ static void real_attach(wm_t *w, int dev) {
 static void hid_output(wm_t *w, const uint8_t *d, int len) {     /* d[0] = report id */
     if (len < 2) return;
     uint8_t id = d[0];
+    {   static int tr = -1; if (tr < 0) tr = getenv("RT_BTN_TRACE") != NULL;   /* (what the game sends each remote: all but rumble) */
+        if (tr && id != 0x10) rt_log("wm", "remote %d: game sends %02X %02X %02X%s (frame %llu)", w->idx, id, d[1], len > 2 ? d[2] : 0, w->dev >= 0 ? " -> real" : "", (unsigned long long)g_frames_presented); }
     int ack = d[1] & 0x02;
     if (id == 0x11 || id == 0x12 || id == 0x13 || id == 0x14 || id == 0x19 || id == 0x1A) { memcpy(w->saved_out[id], d, len > 23 ? 23 : len); w->saved_len[id] = len > 23 ? 23 : len; }
     switch (id) {                                           /* our view of the state (keyboard / emulation) */
@@ -233,6 +235,7 @@ static uint32_t dev_record(uint32_t h) {
 static void ev_conn(ppc_context *ctx, uint8_t *base) {
     (void)base;
     uint32_t cb = R32(WCB_CONN), h = ctx->r[3], open = ctx->r[4];
+    if (getenv("RT_BTN_TRACE")) rt_log("wm", "remote %u: WPAD told %s (callback %08X)", h, open ? "connected" : "gone", cb);
     if (cb && h < NWM) call_guest(ctx, cb, dev_record(h), open, 0);
 }
 static void ev_recv(ppc_context *ctx, uint8_t *base) {

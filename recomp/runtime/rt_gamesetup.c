@@ -709,9 +709,11 @@ static void np_trace(ppc_context *ctx, uint8_t *base, uint32_t np) {
             if (nm >= 0x80000000u && nm < 0x81800000u) { const char *u; char t[96]; for (i = 0; i < 95 && R8(nm + i); i++) t[i] = (char)R8(nm + i); t[i] = 0;
                 u = strstr(t, "StateID_"); snprintf(cs, sizeof cs, "%s", u ? u + 8 : t); }
         }
-        char now[200];
-        snprintf(now, sizeof now, "con %08X state %u ext %u | core type %u held %05X trig %05X | card %s",
-                 con, con ? R32(con + 12) : 0, con ? R32(con + 16) : 0, core ? R32(core + 8) : 0, core ? R32(core + 24) : 0, core ? R32(core + 28) : 0, cs);
+        char now[200], wp[24] = "";
+        if (p < 4) { W32(0x82034F00u, 0xFFFFFFFFu); int32_t st = (int32_t)gcall(ctx, base, 0x801E0F40u, 2, p, 0x82034F00u);   /* WPADProbe(channel, &type) */
+            snprintf(wp, sizeof wp, "wpad %d/%d | ", st, (int32_t)R32(0x82034F00u)); }
+        snprintf(now, sizeof now, "%scon %08X state %u ext %u | core type %u held %05X trig %05X | card %s",
+                 wp, con, con ? R32(con + 12) : 0, con ? R32(con + 16) : 0, core ? R32(core + 8) : 0, core ? R32(core + 24) : 0, core ? R32(core + 28) : 0, cs);
         if (strcmp(now, last[p])) { snprintf(last[p], sizeof last[p], "%s", now); rt_log("np", "player %u: %s (frame %llu)", p + 1, now, (unsigned long long)g_frames_presented); }
     }
 }

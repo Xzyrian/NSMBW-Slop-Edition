@@ -750,6 +750,7 @@ static DWORD (WINAPI *pBluetoothEnumerateInstalledServices)(HANDLE, const BLUETO
 static DWORD (WINAPI *pBluetoothAuthenticateDevice)(HWND, HANDLE, BLUETOOTH_DEVICE_INFO *, PWSTR, ULONG);
 static DWORD (WINAPI *pBluetoothSetServiceState)(HANDLE, const BLUETOOTH_DEVICE_INFO *, const GUID *, DWORD);
 static DWORD (WINAPI *pBluetoothRemoveDevice)(const BLUETOOTH_ADDRESS *);
+static DWORD (WINAPI *pBluetoothGetDeviceInfo)(HANDLE, BLUETOOTH_DEVICE_INFO *);
 /* (optional) the binary-PIN way: a PIN with a 0 byte can't go through BluetoothAuthenticateDevice */
 static DWORD (WINAPI *pBluetoothRegisterForAuthenticationEx)(const BLUETOOTH_DEVICE_INFO *, HBLUETOOTH_AUTHENTICATION_REGISTRATION *, PFN_AUTHENTICATION_CALLBACK_EX, PVOID);
 static DWORD (WINAPI *pBluetoothAuthenticateDeviceEx)(HWND, HANDLE, BLUETOOTH_DEVICE_INFO *, PBLUETOOTH_OOB_DATA_INFO, AUTHENTICATION_REQUIREMENTS);
@@ -767,7 +768,7 @@ static int bt_load(void) {
     GP(BluetoothAuthenticateDevice) GP(BluetoothSetServiceState) GP(BluetoothRemoveDevice)
 #undef GP
 #define GO(n) *(void **)&p##n = (void *)GetProcAddress(b, #n);
-    GO(BluetoothFindNextRadio) GO(BluetoothRegisterForAuthenticationEx) GO(BluetoothAuthenticateDeviceEx) GO(BluetoothSendAuthenticationResponseEx) GO(BluetoothUnregisterAuthentication)
+    GO(BluetoothFindNextRadio) GO(BluetoothGetDeviceInfo) GO(BluetoothRegisterForAuthenticationEx) GO(BluetoothAuthenticateDeviceEx) GO(BluetoothSendAuthenticationResponseEx) GO(BluetoothUnregisterAuthentication)
 #undef GO
     return ok = 1;
 }
@@ -967,16 +968,26 @@ int plat_wm_forget(uint64_t addr) {
    when its link goes (it stays paired, and any button connects it again next time). Windows has
    no public call for it; IOCTL_BTH_DISCONNECT_DEVICE on the radio (as DS4Windows does for its
    controllers) takes the remote's address. The remotes: the ones we have open, plus any other
-   connected "Nintendo RVL-CNT-01" Windows knows of. */
+   connected "Nintendo RVL-CNT-01" Windows knows of. Our own HID handles are closed first (an open
+   handle can keep the link up), and each remote is checked afterwards: one Windows still has
+   connected gets its HID service switched off and on again, which drops the link for certain
+   (the pairing stays). */
 #define IOCTL_BTH_DISCONNECT_DEVICE_ 0x41000C   /* CTL_CODE(FILE_DEVICE_BLUETOOTH, 3, METHOD_BUFFERED, FILE_ANY_ACCESS) */
 static void wm_shutdown(void) {
     static int done;
     if (done || !hid_load()) return;
     done = 1;
     uint64_t addrs[32]; int n = 0;
-    if (TryEnterCriticalSection(&wm_lock)) {                /* (after a crash it may be held: Windows' list below still has them) */
-        for (int i = 0; i < WMDEV; i++) if (WD[i].alive && WD[i].addr && n < 32) addrs[n++] = WD[i].addr;
+    int locked = TryEnterCriticalSection(&wm_lock);         /* (after a crash it may be held: Windows' list below still has them) */
+    if (locked) {
+        for (int i = 0; i < WMDEV; i++) if (WD[i].used && WD[i].addr && n < 32) addrs[n++] = WD[i].addr;
+        for (int i = 0; i < WMDEV; i++) if (WD[i].used) { InterlockedExchange(&WD[i].alive, 0); CancelIoEx(WD[i].h, NULL); SetEvent(WD[i].wake); }   /* (their threads close them) */
         LeaveCriticalSection(&wm_lock);
+        for (int t = 0; t < 30; t++) {                      /* (up to 300 ms) */
+            int left = 0; EnterCriticalSection(&wm_lock); for (int i = 0; i < WMDEV; i++) left += WD[i].used; LeaveCriticalSection(&wm_lock);
+            if (!left) break;
+            Sleep(10);
+        }
     }
     if (!bt_load()) { if (n) rt_log("wm", "closing: no Bluetooth API - remotes left on"); return; }
     BLUETOOTH_FIND_RADIO_PARAMS rp = {sizeof rp};
@@ -1001,8 +1012,22 @@ static void wm_shutdown(void) {
         for (int k = 0; k < m; k++) {
             ULONGLONG a = mine[k]; DWORD got = 0;
             BOOL ok = DeviceIoControl(radio, IOCTL_BTH_DISCONNECT_DEVICE_, &a, sizeof a, NULL, 0, &got, NULL);
-            rt_log("wm", "closing: Wii Remote %012llX off -> %s", (unsigned long long)a, ok ? "ok" : "failed");
+            rt_log("wm", "closing: Wii Remote %012llX disconnect -> %s", (unsigned long long)a, ok ? "ok" : "failed");
             if (ok) off++;
+        }
+        for (int k = 0; k < m && pBluetoothGetDeviceInfo; k++) {   /* did the links really go? (up to 1 s each) */
+            BLUETOOTH_DEVICE_INFO di; int still = 1;
+            for (int t = 0; t < 20 && still; t++) {
+                memset(&di, 0, sizeof di); di.dwSize = sizeof di; di.Address.ullLong = mine[k];
+                still = pBluetoothGetDeviceInfo(radio, &di) == ERROR_SUCCESS && di.fConnected;
+                if (still) Sleep(50);
+            }
+            if (!still) { rt_log("wm", "closing: Wii Remote %012llX is off", (unsigned long long)mine[k]); continue; }
+            DWORD e1 = pBluetoothSetServiceState(radio, &di, &hid_service, BLUETOOTH_SERVICE_DISABLE);
+            DWORD e2 = pBluetoothSetServiceState(radio, &di, &hid_service, BLUETOOTH_SERVICE_ENABLE);
+            memset(&di, 0, sizeof di); di.dwSize = sizeof di; di.Address.ullLong = mine[k];
+            int now = pBluetoothGetDeviceInfo(radio, &di) == ERROR_SUCCESS && di.fConnected;
+            rt_log("wm", "closing: Wii Remote %012llX still connected - HID service off/on -> %lu/%lu, %s", (unsigned long long)mine[k], e1, e2, now ? "still connected" : "off");
         }
         CloseHandle(radio); radio = NULL;
     } while (pBluetoothFindNextRadio && pBluetoothFindNextRadio(rf, &radio));

@@ -6,6 +6,30 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (167) - Claude (instance 2): Wii Remotes switched off for certain on close; join tracing
+
+User: when the game closes, the Wii Remotes should be told to disconnect so they don't stay on.
+`wm_shutdown` (rt_plat_win.c) already sent IOCTL_BTH_DISCONNECT_DEVICE to each remote and Windows
+answered "ok", but the remotes stayed on - our HID handles were still open while it ran (the log
+shows "Wii Remote ... disconnected" only after it). Now:
+- our HID handles are closed first (alive off, I/O cancelled, threads woken; up to 300 ms for
+  them to close);
+- after the disconnect, each remote is checked with BluetoothGetDeviceInfo (up to 1 s); one still
+  connected gets its HID service switched off and on (BluetoothSetServiceState), which drops the
+  link - the pairing stays, so any button connects it again next time.
+Logged as "closing: Wii Remote X disconnect -> ok", then "is off" or "still connected - HID
+service off/on -> e1/e2, off|still connected". Not tested on hardware here (cloud has no Bluetooth).
+
+Also (diagnostic, open): Wii Remotes in player slots 2/3 don't join at the character select. The
+user's log shows their 2 reaching the remotes layer and WPAD, but the players' dGameKey cores
+never see it, and the real remotes never get a reporting mode (0x12) from the game. With
+RT_BTN_TRACE set: rt_gamesetup.c `np_trace` logs per player WPADProbe status/type, the
+dRemoconMng connection, the key core and the card state; rt_wiimote.c logs every output report the
+game sends each remote (not rumble), WPAD's connection callback, and real-remote report ids.
+(The dRemoconMng read for players 2-8 gives one shared pointer - its layout guess may be off.)
+
+---
+
 ## 2026-11-29 (166) - Claude (instance 2): Multiplayer came up as singleplayer
 
 User: multiplayer no longer loads all players in the character select, and pressing 2 doesn't
