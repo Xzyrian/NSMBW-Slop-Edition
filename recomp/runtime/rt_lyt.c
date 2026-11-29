@@ -103,6 +103,7 @@ void hle_DoSceneChange__FUsUiUi(ppc_context *ctx, uint8_t *base) {
 int rt_stage_exit_kind = -1;
 void hle_setNextScene__10dScStage_cFUsiQ210dScStage_c6Exit_eQ28dFader_c12fader_type_e(ppc_context *ctx, uint8_t *base) {
     rt_stage_exit_kind = (int)ctx->r[5];
+    {   void smb3_music_exit_stage(void); if (ctx->r[5] == 2) smb3_music_exit_stage(); }   /* (Exit stage: SMB3's song stopped, issue #43) */
     rt_log("scene", "stage exit to scene %u (r4 %08X r5 %08X r6 %08X) from %08X (%s)", ctx->r[3] & 0xFFFF, ctx->r[4], ctx->r[5], ctx->r[6], ctx->lr, rt_func_name(ctx->lr, NULL));
     orig_setNextScene__10dScStage_cFUsiQ210dScStage_c6Exit_eQ28dFader_c12fader_type_e(ctx, base);
 }

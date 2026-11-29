@@ -207,6 +207,14 @@ static int music_death_left(void) {
 }
 /* (gm_d_gamedisplay.c: NSMBW's pause menu up / down) */
 void smb3_music_pause(int on) { MU.pause_want = on; }
+/* (rt_lyt.c: dScStage_c::setNextScene with Exit_e 2 - "Exit stage" from NSMBW's pause menu) SMB3's
+   song stopped (MUS1_STOPMUSIC $80), not resumed as the pause menu closes: the stage stays frozen
+   through the wipe, and the next screen's music is the next one heard (issue #43) */
+void smb3_music_exit_stage(void) {
+    if (!active || probe) return;
+    mus_q1(0x80);
+    rt_log("smb3", "music: Exit stage - SMB3's song stopped");
+}
 
 /* NSMBW starts a sound (id): 1 = not played - its music, in the SMB3 stage */
 int smb3_music_sound(uint32_t id) {

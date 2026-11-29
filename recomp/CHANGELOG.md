@@ -6,6 +6,20 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (153) - Claude (instance 2): GitHub issues #54, #43 (branch claude/issues-batch-3)
+
+User: "lets keep working on the github issues ... commit a branch apart from main, and don't copy
+the files to my PC" (another agent is working on the SMB3 interactions, #55). Kept out of
+`smb3_stage_enemies.inc` and the interaction records.
+- #54: the Super Leaf tail on an NSMBW player kept animating while paused. `tail_update`
+  (`smb3_stage.c`) now advances the tail's animation only on frames the game ran
+  (`objs_exec_frame`, as `player_blocks`). Paused, it stays posed and drawn, still.
+- #43: "Exit stage" from NSMBW's pause menu resumed SMB3's song as the menu closed, over the
+  frozen stage. `dScStage_c::setNextScene` with Exit_e 2 (`rt_lyt.c`) now queues SMB3's
+  MUS1_STOPMUSIC ($80) (`smb3_music_exit_stage`, `smb3_stage_music.inc`), so the next screen's
+  music is the next one heard.
+- Built (Linux; Windows compile check). Neither has been run through the pause menu in a test.
+
 ## 2026-11-28 (152) - Claude (instance 2): SMW - the goal tape ends a level
 
 User: "lets have you continue with SMW progress". Also: `recomp/tools/cloud/` (commit 1b53010),
