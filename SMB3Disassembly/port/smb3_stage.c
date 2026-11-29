@@ -903,7 +903,9 @@ static void ra_start(ppc_context *ctx, uint8_t *base, int n, int k, float rate, 
 /* dPyMdlBase_c::setAnm (rt_menu.c's hle_StartAnimOrig asks here first): ours play from our
    archive; while one of ours holds, the game's requests wait; for a Raccoon player, the game's
    dash becomes the Raccoon's. 1: done here */
+static int goal_blocks_anim(uint32_t mdl, uint32_t id, uint32_t lr);   /* (smb3_stage_enemies.inc: the goal's pose playing) */
 int smb3_stage_anim(ppc_context *ctx, uint8_t *base) {
+    if (goal_blocks_anim(ctx->r[3], ctx->r[4], ctx->lr)) return 1;   /* (no other animation over the SMB3 goal's pose - issue #44) */
     if (ra_ready <= 0 || map_on()) return 0;
     uint32_t mdl = ctx->r[3], id = ctx->r[4];
     if (id >= ra_id0 && id < ra_id0 + NRA) {

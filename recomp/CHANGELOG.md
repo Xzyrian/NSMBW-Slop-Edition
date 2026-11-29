@@ -6,6 +6,36 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (163) - Claude (instance 2): #44 - NSMBW's own goal pose, and the physics kept
+
+User: the NSMBW characters didn't play their goal animation (the one after reaching the
+flagpole), and the goal shouldn't stop the NSMBW players' physics.
+- **The pose was the wrong animation, through the wrong state.** `goal_pose` (87) is the pose
+  *on the pole* (fn_80051590 plays it at the pole's bottom), and `setAnimePlayWithAnimID` puts
+  the player into daPlBase_c::StateID_AnimePlay (0x8035461C) - a state for cutscene
+  animations, without the player's physics.
+- **Now NSMBW's own pose after the flagpole:** dAcPy_c's at vtable 644 (fn_80140300), which
+  the pole's goal (fn_80051930) calls each frame with 0 until it returns 1. By power-up:
+  goal_puton_cap (90: the cap off and on again, with the cap's head swapped), the Propeller's
+  (91), the Penguin's (92), with the character's voice (fn_80051D00). Its progress (+1008, the
+  states' shared substate) is kept apart for each player; status 108 is set at its start.
+- **The physics:** the player stays in its own states the whole time (the control demo walks
+  by Walk / Fall; the pose is played over Walk). Two things had to be kept off the pose: it
+  waits until each player is standing still in Walk's wait action (stopping starts that action
+  and its wait animation), and while it plays no other animation is let through
+  (`goal_blocks_anim`, from `smb3_stage_anim` - the hook every dPyMdlBase_c::setAnm passes
+  through; Walk asks for its wait animations 135 / 2 each frame). The walk off starts when
+  every pose is done (GOAL_POSE_FRAMES 240 the most).
+- Logged: the DemoControl state's own functions are dAcPy_c's vtable 528 / 532 / 536
+  (0x80052730 / 0x80052900 - the mod's gm_py_player.c - / 0x80052880); the daPlBase_c
+  state IDs are 0x40 apart in NSMBW-Decomp's order (None 0x8035421C, Walk 0x8035425C, ...,
+  AnimePlay 0x8035461C).
+- Tested (1-1, SMB3_STAGE_TEST_X=160, SMB3_STAGE_TEST_CARD=1, `SMB3_STAGE_TEST_CARD_AIR=1`, new:
+  the card taken only while jumping): taken mid-jump, the player rose on, fell to the ground and
+  walked to its spot (gravity through the demo); the pose ran its 131 frames ("pose done") and
+  the walk off followed. Frames: Mario's cap off, held out, back on; Propeller Mario
+  (SMB3_STAGE_TEST_BIG=4) its spin up and down. Not run: Penguin, several players.
+
 ## 2026-11-29 (162) - Claude (instance 2): SMB3 power-ups - slopes, a bumped block, off the screen (#60, on main)
 
 `smb3_stage.c` obj_move / items_frame, `smb3_stage_enemies.inc` item_move_slopes:
