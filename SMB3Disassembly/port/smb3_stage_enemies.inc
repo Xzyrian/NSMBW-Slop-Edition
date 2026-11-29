@@ -32,6 +32,7 @@ typedef struct {
     int pal;                                     /* Objects_SprAttr's palette, set at init and kept (a Para-Goomba's stays when its wings go) */
     float hx, hy, hz; uint64_t hseen;            /* (held: where NSMBW holds a shell, as last drawn - dEn_c's calcCarryPos) */
     int ice, ice_prev, ice_thrown;               /* (frozen: frames left (dIceMng_c's 480), the state it thaws back to, thrown by a player) */
+    int stomped;                                 /* (the players who stomped it while its Timer2 from that stomp runs - issue #61) */
 } obj_t;
 static obj_t ob[NOBJ];
 static struct { int msg, phase, wait, kind, hold, music; } goal;   /* (hold: the clock stays stopped once the goal's run is over - into the map) */   /* (the goal's run, below) */
@@ -91,7 +92,7 @@ static void objs_load_list(const uint8_t *wram) {
 }
 static void objs_reset(void) {
     plats_off(); th_reset(); bt_reset(); mg_reset(); as_reset();
-    memset(ob, 0, sizeof ob); memset(fire, 0, sizeof fire); memset(&goal, 0, sizeof goal); memset(kill_tally, 0, sizeof kill_tally); memset(pp, 0, sizeof pp); objs_started = 0;
+    memset(ob, 0, sizeof ob); memset(fire, 0, sizeof fire); memset(&goal, 0, sizeof goal); goal_runoff = 0; memset(kill_tally, 0, sizeof kill_tally); memset(pp, 0, sizeof pp); objs_started = 0;
     for (int i = 0; i < OL.n; i++) OL.spawned[i] = 0;
 }
 
@@ -195,7 +196,7 @@ static void set_shell(obj_t *o) { o->state = OS_SHELLED; o->timer3 = 0xFF; }    
 static void kill_by_shell(obj_t *o) { o->state = OS_KILLED; o->yvel = -0x30; }                  /* ObjectKill_SetShellKillVars */
 /* Enemy_Kill (the tail: Temp_Var4 $0A - Y velocity -$50); troops shelled upside down, the rest killed for points */
 static void enemy_kill(obj_t *o, int n, int bounced) {
-    o->timer2 = 12; sfx_player(SFXP_KICK);       /* (Enemy_Kill: the kick sound) */
+    o->timer2 = 12; o->stomped = 0; sfx_player(SFXP_KICK);       /* (Enemy_Kill: the kick sound) */
     if (!obj_dieshelled(o->id)) { obj_score(o, n >= 0 ? kill_tally[n] : 0, n); o->state = OS_KILLED; }
     else { int k = obj_killchange(o->id); if (k) o->id = k; o->timer3 = 0xFF; o->state = OS_SHELLED; }
     o->yvel = bounced ? -0x30 : -0x50;
@@ -203,7 +204,7 @@ static void enemy_kill(obj_t *o, int n, int bounced) {
     o->flip |= SPR_VFLIP;
 }
 static void kick(obj_t *o, int n) {             /* Player_KickObject */
-    o->timer2 = 0x10; o->kills = 0; sfx_player(SFXP_KICK);
+    o->timer2 = 0x10; o->kills = 0; o->stomped = 0; sfx_player(SFXP_KICK);
     int y = o->state == OS_HELD ? (pp[n].flip ? 1 : 0) : xdiff(o, n);
     static const int kickv[2] = {-0x30, 0x30};   /* (ObjectKickXVelMoving) */
     o->xvel = kickv[y];
@@ -222,6 +223,14 @@ static void ice_quad(int k, float x0, float y0, float x1, float y1, float z);
 static unsigned slide_rnd = 0x1234;
 static void hit_player(obj_t *o, int n) {
     if (!intersect(pl_box(n), obj_box(o))) return;
+    if (o->timer2 && o->stomped && !(o->stomped & (1 << n)) && pp[n].y <= o->y - 19 && pp[n].yvel >= 0 && !pp[n].star) {
+        /* another player on it while the first one's stomp holds it (issue #61): SMB3's Timer2 was
+           for its one Player - the enemy is stomped once (SMB3's rule for it), but each player gets
+           its own stomp bounce, as NSMBW's per-player mNoHitPlayer has it */
+        o->stomped |= 1 << n; pl_bounce(n); sfx_player(SFXP_SQUISH);
+        rt_log("smb3", "enemy: player %d bounces off %02X too (player stomp already)", n + 1, o->id);
+        return;
+    }
     if (o->timer2) return;
     if (pp[n].star) {                            /* (Player_StarInv: the enemy dies) */
         enemy_kill(o, n, 1); if (obj_dieshelled(o->id)) { obj_score(o, kill_tally[n], n); o->state = OS_KILLED; }
@@ -281,7 +290,7 @@ static void hit_player1(obj_t *o, int n) {
     if (o->state == OS_SHELLED) {                /* PRG000_D2A2: a kick, for points */
         obj_score(o, kill_tally[n], n); kill_tally[n]++; kick(o, n); return;
     }
-    o->timer2 = 8; pl_bounce(n); sfx_player(SFXP_SQUISH);   /* PRG000_D2B4 (SND_PLAYERSWIM: the squish) */
+    o->timer2 = 8; o->stomped = 1 << n; pl_bounce(n); sfx_player(SFXP_SQUISH);   /* PRG000_D2B4 (SND_PLAYERSWIM: the squish) */
     rt_log("smb3", "enemy: player %d stomps %02X (tally %d)", n + 1, o->id, kill_tally[n]);
     if (obj_bro(o->id)) {                       /* (OA2_NOSHELLORSQUASH: killed, halted; OCSPECIAL_HIGHSCORE: 1000 up) */
         nes_ram_ptr()[SMB3_Sound_QPlayer] = (uint8_t)((nes_ram_ptr()[SMB3_Sound_QPlayer] & ~SFXP_SQUISH) | SFXP_KICK);   /* (PRG000_D301: the kick sound, not the squish) */
@@ -600,11 +609,13 @@ static int goal_stop_timer(void) { return goal.phase != 0; }
 #define PL_DEMO_STATE_U8 1012                    /* (mDemoState: 1 walking to the target, 0 there) */
 #define PL_DEMO_TARGET   1104                    /* (mControlDemoTargetPos.x: its own field passed as the pointer) */
 #define PL_DEMO_SPEEDF   1116                    /* (mControlDemoSpeedF: the speed's pointer the same way) */
+#define A_SET_FLAG       0x80056C70u             /* daPlBase_c::setFlag(int) (onStatus) */
+#define PL_FLAG_NO_SIDE_LIMIT 184                /* (checkDispSideLemit does nothing while it is set) */
 #define GOAL_SPOT_GAP    24.0f                   /* (between the spots: a little more than a player's width) */
 #define GOAL_WALK_SPEED  1.25f
 #define GOAL_POSE_FRAMES 100                     /* (the pose held before the walk off) */
 #define GOAL_SEQ_MAX     600
-enum { GS_DEMO, GS_WALK, GS_THERE, GS_POSE, GS_OFF, GS_NES };
+enum { GS_DEMO, GS_WALK, GS_THERE, GS_POSE, GS_OFF };
 static uint8_t goal_st[8];
 static uint32_t goal_pl[8];                       /* (the players at the touch: under the demo they may not count as in play - pp[].on) */
 static float goal_spot[8];
@@ -628,8 +639,13 @@ static void goal_players(int start) {
         switch (goal_st[n]) {
         case GS_DEMO:
             gcall(blk_ctx, blk_base, A_START_CONTROL_DEMO, 1, pl);       /* (again each frame until it holds: harmless once in) */
-            if (!gcall(blk_ctx, blk_base, A_CONTROL_READY, 1, pl)) { if (!retro_is_player(pl)) { all_there = 0; any = 1; } continue; }
-            if (retro_is_player(pl)) { goal_st[n] = GS_NES; rt_log("smb3", "goal: player %d stops", n + 1); continue; }
+            if (!gcall(blk_ctx, blk_base, A_CONTROL_READY, 1, pl)) { any = 1; if (!retro_is_player(pl)) all_there = 0; continue; }
+            if (retro_is_player(pl)) {                                   /* SMB1 / SMB3 Mario: SMB3's run off at once (issue #32) -
+                                                                            EndLevelCard_PlayerRunOff: Player_EndLevel $FF, facing right,
+                                                                            Player_XVel $14 (1.25 px a frame) once on the ground */
+                uint32_t bg = R32(BG_PARAM_P); float r = bg ? RF(bg + 56) + RF(bg + 64) - L.lx : goal_card_x + 400.0f;
+                goal_walk(pl, r + 64.0f + 24.0f * (float)n); goal_st[n] = GS_OFF;
+                rt_log("smb3", "goal: player %d (NES) runs off to the right", n + 1); any = 1; continue; }
             goal_walk(pl, goal_spot[n]); goal_st[n] = GS_WALK;
             rt_log("smb3", "goal: player %d walks to its spot (%.0f)", n + 1, goal_spot[n]);
             all_there = 0; any = 1; break;
@@ -640,12 +656,23 @@ static void goal_players(int start) {
             else all_there = 0;
             break;
         case GS_THERE: any = 1; break;
-        case GS_POSE: case GS_OFF: any = 1; break;
+        case GS_POSE: any = 1; break;
+        case GS_OFF: any = 1;                                            /* (off the screen: NSMBW's screen-edge clamp off - SMB3's
+                                                                            EndLevelCard_ClearPlayerIfOff: gone past the edge) */
+            gcall(blk_ctx, blk_base, A_SET_FLAG, 2, pl, PL_FLAG_NO_SIDE_LIMIT);
+            {   uint32_t bg = R32(BG_PARAM_P);                           /* (the camera follows to the level's end: the target past the screen's edge as it is now) */
+                if (bg) { float t = RF(bg + 56) + RF(bg + 64) + 64.0f + 24.0f * (float)n; if (RF(pl + PL_DEMO_TARGET) < t) WF(pl + PL_DEMO_TARGET, t); }
+                if (getenv("SMB3_GOAL_LOG")) { extern uint64_t g_frames_presented; rt_log("smb3", "goal: player %d off: x %.1f target %.1f demo %d screen r %.1f (frame %llu)", n + 1, RF(pl + PL_POS) - L.lx, RF(pl + PL_DEMO_TARGET) - L.lx, R8(pl + PL_DEMO_STATE_U8), bg ? RF(bg + 56) + RF(bg + 64) - L.lx : 0.0f, (unsigned long long)g_frames_presented); } }
+            break;
         }
     }
-    if (!any) { goal_seq_done = 1; return; }                             /* (only NES characters, or no one) */
+    if (!any) { goal_seq_done = 1; return; }
+    {   int nsmbw = 0; for (int n = 0; n < 8; n++) if (goal_pl[n] && !retro_is_player(goal_pl[n])) nsmbw = 1;
+        if (!nsmbw && !goal_seq_done) { int going = 1; for (int n = 0; n < 8; n++) if (goal_pl[n] && goal_st[n] != GS_OFF) going = 0;
+            if (going) { goal_seq_done = 1; rt_log("smb3", "goal: off to the right"); } } }   /* (only NES characters: no pose to wait for) */                             /* (only NES characters, or no one) */
     int posing = 0; for (int n = 0; n < 8; n++) if (goal_st[n] == GS_POSE) posing = 1;
-    if (all_there && !posing && !goal_pose_t) {                          /* (everyone there: the pose, together) */
+    int there = 0; for (int n = 0; n < 8; n++) if (goal_st[n] == GS_THERE && goal_pl[n]) there = 1;
+    if (all_there && !posing && !goal_pose_t && there) {                          /* (everyone there: the pose, together) */
         for (int n = 0; n < 8; n++) if (goal_st[n] == GS_THERE && goal_pl[n]) { gcall(blk_ctx, blk_base, A_ANIME_PLAY_ID, 2, goal_pl[n], PL_ANM_GOAL_POSE); goal_st[n] = GS_POSE; }
         goal_pose_t = 1; rt_log("smb3", "goal: everyone at their spots - the pose");
     } else if (goal_pose_t && ++goal_pose_t > GOAL_POSE_FRAMES && !goal_seq_done) {   /* (then off to the right) */
@@ -688,7 +715,7 @@ static void goal_take(obj_t *o, int n) {
         if (pp[k].pl) gcall(blk_ctx, blk_base, A_END_STAR, 1, pp[k].pl);   /* (Player_StarInv 0: NSMBW's endStar - its own goal does the same, daPlBase_c::initDemoGoalBase) */
     }
     if (PS.cnt) { PS.cnt = 0; pswitch_swap(0); }                         /* (Level_PSwitchCnt 0: the coins and bricks back) */
-    goal_card_x = (float)o->x + 8.0f;                                     /* (the players' spots: under it - issue #44) */
+    goal_card_x = (float)o->x + 8.0f; goal_runoff = 1;                                     /* (the players' spots: under it - issue #44) */
     goal.kind = o->frame % 3 + 1; goal.phase = 1; goal.msg = 0;
     o->xvel = -1; o->yvel = -0x28; o->var4 = 4;
     int k = 0; while (k < 3 && SG.cards[k]) k++; if (k < 3) SG.cards[k] = goal.kind;   /* Player_GetCard */
@@ -1028,6 +1055,12 @@ static void objs_first_spawn(float cam_l, float cam_r) {   /* (what's on screen 
 static void objs_frame(void) {
     extern uint64_t g_frames_presented;
     if (objs_exec_frame != g_frames_presented) return;   /* (paused) */
+    {   static int was; int st = (R8(EXEC_STOP_REQ) & 0x0F) != 0;
+        if (st != was && getenv("SMB3_HALT_LOG")) rt_log("smb3", "objects: %s (object 0 %02X at %d, %d)", st ? "halted" : "go on", ob[0].id, ob[0].x, ob[0].y);
+        was = st; }
+    if (R8(EXEC_STOP_REQ) & 0x0F) return;                /* (the world stopped - issue #59: NSMBW's power-up change, a death
+                                                            (daPlBase_c::stopOther), the Raccoon's poof; SMB3's Player_HaltGame
+                                                            halts every object the same way) */
     counter1++;
     as_frame();                                                          /* (AutoScroll_Do: smb3_stage_autoscroll.inc) */
     th_frame();                                                          /* (a Toad House's boxes and item - smb3_stage_toadhouse.inc) */
@@ -1067,7 +1100,7 @@ static void objs_frame(void) {
         if (pcol[i].on && !(o->state == OS_NORMAL && obj_platform(o->id)) && o->state != OS_FROZEN) plat_col_off(i);   /* (gone, or the slot something else's: its line out) */
         if (o->state == OS_DEAD) continue;
         if (o->timer) o->timer--;
-        if (o->timer2) o->timer2--;
+        if (o->timer2 && !--o->timer2) o->stomped = 0;
         if (o->timer4) o->timer4--;
         if (o->timer3) {
             int m = (o->timer3 >= 0x60 && o->state != OS_NORMAL) ? (o->state == OS_HELD ? 3 : 1) : 0;

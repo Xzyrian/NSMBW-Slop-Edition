@@ -610,12 +610,15 @@ static struct { int on; float x, y, vy; } rising[8];
 /* (hi word: 0x01 solid, 0x20 solid on top, 0x40 ? block (low byte: its item), 0x04 breakable,
    0x10000 pipe; low word 0x000D0000: the course's ground kind - as the course's own tiles have them) */
 static const uint64_t UNIT_SOLID = 0x0000000100000000ull, UNIT_TOP = 0x00000020000D000Aull;   /* (low byte 0x0A: NSMBW's flat one-way top; 0-5 and 0x0B-0x12 are its slopes, 0 no top at all - SMB3_STAGE_PROBE on 1-1) */
+static int goal_runoff;                          /* (the goal's run off to the right: past the level's right end it goes on as its last column - SMB3's
+                                                    Player runs out of the level there, hidden once off (issue #32 / #44); smb3_stage_enemies.inc) */
 int smb3_stage_unit(uint32_t x, uint32_t y, uint64_t *flags) {
     if (map_on()) return 0;                                              /* (SMB3's map: nothing to stand on - its players don't run) */
     if (!smb3_stage_on() || probe) return 0;
     *flags = 0;
     if (!L.placed) return 1;
     int tx = (int)floorf(((float)(int32_t)(x & 0xFFFF) - L.lx) / 16.0f), ty = (int)floorf(((float)(int32_t)(y & 0xFFFF) - L.ly) / 16.0f);
+    if (tx >= L.w && goal_runoff) tx = L.w - 1;
     if (tx < 0 || tx >= L.w) { *flags = UNIT_SOLID; return 1; }       /* (the level's ends: walls - SMB3's scroll stops there and the Player with it) */
     if (ty >= LH) return 1;
     if (ty < 0) ty = 0;                                                  /* (above the level: as its top row - walls stay walls) */
@@ -707,6 +710,7 @@ enum { T_SKY = 0x80, T_BUMPCLEAR = 0xF3, T_COIN = 0x40, T_USED = 0x5F, T_QFLOWER
 #define A_IS_STAR        0x80022170u            /* daPlBase_c::isStar() const */
 #define A_TEST_FLAG      0x80056CF0u            /* daPlBase_c::testFlag(int) (isStatus) */
 #define STATUS_HIP_FALL  28                     /* (the ground pound's fall) */
+#define STATUS_SPIN_HIP_FALL 0x1F                /* (the propeller's drill, falling: SPIN_HIP_ATTACK_FALL - hits blocks as the pound does, issue #63) */
 #define AC_VTABLE        96
 #define VT_SET_STAR      984                    /* dAcPy_c::setStar(set, timer) */
 static struct { int coins; uint32_t score; int cards[3]; } SG;   /* SMB3's own counters, the score in tens; Inventory_Cards (0 none, 1 mushroom, 2 flower, 3 star) */  /* SMB3's own counters, the score in tens (its status bar comes later) */
@@ -1313,6 +1317,7 @@ static int b10_id(int tx) { return ((tx & 15) << 4 | ((tx >> 4) & 0xFF)) & 0xFF;
 static int hit_pound;                            /* (this hit is a ground pound from above: the block and its item go up as from below) */
 static void hit_block(int tx, int ty, int big, int star, int down) {
     uint8_t v = L.tile[ty * L.w + tx];
+    if (getenv("SMB3_STAGE_BLOCKS")) rt_log("smb3", "block %02X at %d,%d hit by player %d (big %d, from above %d, pound %d)", v, tx, ty, hit_who + 1, big, down, hit_pound);
     if (is_note(v)) {                                                    /* (LATP_Notes: none, flower, leaf, star; LATR $40 - a note block again) */
         int k = 0; while (k < NBUMP && bumps[k].on) k++;
         if (k == NBUMP) return;
@@ -1692,10 +1697,10 @@ static void player_blocks(uint32_t pl) {
         static const float sdx[3] = {0, -4, 4};
         for (int k = 0; k < 3; k++) { int tx, ty; if (tile_of(px + sdx[k], py - 2, &tx, &ty) && L.tile[ty * L.w + tx] == T_PSWITCH) { pswitch_stomp(tx, ty); rt_log("smb3", "P-switch: pressed by player %d", n + 1); break; } }
     }
-    /* the ground pound (NSMBW's, status 28: its fall): the block under the feet, before the landing
+    /* the ground pound (NSMBW's, status 28: its fall) and the propeller's drill (0x1F): the block under the feet, before the landing
        (this frame's fall ahead), is hit from above - SMB3's path for a block hit from above (note
        blocks: bounce down, the item out below); a brick under a big player breaks and the fall goes on */
-    if (gcall(blk_ctx, blk_base, A_TEST_FLAG, 2, pl, STATUS_HIP_FALL)) {
+    if (gcall(blk_ctx, blk_base, A_TEST_FLAG, 2, pl, STATUS_HIP_FALL) || gcall(blk_ctx, blk_base, A_TEST_FLAG, 2, pl, STATUS_SPIN_HIP_FALL)) {
         float vy = RF(pl + PL_SPEED + 4), reach = vy < 0 ? -vy + 2 : 2;
         static const float dx[3] = {0, -4, 4};
         for (int k = 0; k < 3; k++) {

@@ -6,6 +6,39 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (160) - Claude (instance 2): SMB3 issues #32, #59, #61, #63 (on main)
+
+User: "merge issue 44 with main and continue knocking out issues" (work in main again).
+- **#32** (SMB1 / SMB3 Mario at the goal card): they run off to the right at once, as SMB3's own
+  EndLevelCard_PlayerRunOff does (Player_EndLevel $FF, facing right, Player_XVel $14 = 1.25 a
+  frame on the ground: the walk speed #44 already used). NSMBW's control-demo walk moves them; the
+  retro pictures walk by its speed (rt_retro.c pick_frame3 / smb1_picture_step). No pose for them.
+- **The run off now leaves the screen** (#32 and #44's NSMBW characters both): two things held the
+  players at the right edge. NSMBW's screen-edge clamp (daPlBase_c::checkDispSideLemit) is off
+  while status 184 is set - set each frame of the run off (setFlag 0x80056C70). And the port's own
+  level ends were walls (`smb3_stage_unit`): after the card (`goal_runoff`) the columns past the
+  right end go on as the last column, as SMB3's Player runs out of the level there. The walk's
+  target follows the screen's right edge (the camera moves on to the level's end meanwhile).
+  Tested (1-1, SMB3_STAGE_TEST_X=160, SMB3_STAGE_TEST_CARD=1): SMB3 Mario (retro_mario = 3) and
+  NSMBW Mario both walk past the edge (x 2845 against the screen's 2816) and are gone in the frames.
+- **#59** (SMB3's objects moved through NSMBW's power-up change and a death): `objs_frame` waits
+  while dActor_c::mExecStopReq's low bits are set - NSMBW's stopOther (the change, a single-player
+  death) and the Raccoon's poof all set them, as SMB3's Player_HaltGame halts every object.
+  Tested (1-1, SMB3_STAGE_TEST_BIG=4, SMB3_HALT_LOG): "objects: halted" at the change, "go on"
+  after. Multiplayer deaths don't stop NSMBW's world, so they don't stop SMB3's objects either.
+- **#61** (a second player through an enemy just stomped): the object keeps who stomped it
+  (`stomped`, while the stomp's Timer2 runs). Another player coming down on it in those 8 frames
+  gets its own stomp bounce and the squish sound; the enemy is still stomped once (SMB3's rule).
+  Cleared when Timer2 ends, a kick or a kill. Not run (the headless driver is single-player).
+- **#63** (the Propeller drill didn't hit blocks): the drill's fall (status 0x1F,
+  SPIN_HIP_ATTACK_FALL) hits the block under the feet as the ground pound does. Tested (1-1,
+  Propeller by SMB3_STAGE_TEST_BIG=4, a brick by SMB3_STAGE_TEST_TILES=5,22,67; shake, then down):
+  "block 67 at 5,22 hit by player 1 (big 1, from above 1, pound 1)" - broken.
+- New test switches: `SMB3_HALT_LOG` (the objects halted / going on), `SMB3_GOAL_LOG` now logs the
+  run off too, `SMB3_STAGE_BLOCKS` also logs each block hit.
+- #42 (an NSMBW stage flashing at a pipe) looked at, not fixed: pipes only work in SMB3's map
+  session (`map_shown_level`), so its frame dump needs a run into 1-1 from the map.
+
 ## 2026-11-29 (159) - Claude (instance 2): SMB3 goal - NSMBW characters walk to spots, pose together, walk off (issue #44, branch claude/issue-44)
 
 User: "can you begin implementing #44". `goal_players` (`smb3_stage_enemies.inc`):
