@@ -6,6 +6,37 @@ without re-deriving it.
 
 ---
 
+## 2026-11-28 (147) - Claude (instance 2): the SMB3 objects audited against INTERACTIONS.md
+
+User: "go ahead and do the audit since I think there is still a lot of holes in interactions on
+objects and enemies for smb3". No object had a record before (`interactions/` didn't exist; only
+section 7's worked example, mostly *missing*). No code changed.
+
+- `SMB3Disassembly/port/interactions/`: section 6 records for every SMB3 object the stage has.
+  - `_shared_smb3_objects.md` holds every 4.1 and section 5 row for SMB3's object engine.
+  - One record each for the Goomba, the Troopas, the Para-Goombas and Micro-Goombas, the Piranha
+    Plants, the Brothers, the goal card, Toad / chests / the treasure box, the platforms, the
+    blocks (4.2) and the items (4.3 / 4.5).
+  - `README.md` sums up what was found.
+  - Each row is done / missing / open (section 2) / n.a. / not checked, checked against the code
+    and SMB3's disassembly. Section 7 points to the records.
+- Checked by a test: a Fire player (SMB3_TEST_GIVE=2) fired 8 fireballs at 1-1's first Goomba.
+  They passed through it, and it hurt him.
+- GitHub issues filed:
+  - #55 (needs decision: ground pound, drill, spin jump, Mini, ice ball, thrown player against
+    SMB3 enemies)
+  - #56 (players' fireballs pass through SMB3 enemies)
+  - #57 (the goal card: no coins; hammers, boomerangs, Micro-Goombas, star and P-switch not
+    cleared)
+  - #58 (one power-up per player, the agreed exception, isn't built)
+  - #59 (objects run through NSMBW's power-up freeze and deaths)
+  - #60 (items: slopes, bump hop, off-screen delete)
+  - #61 (a second player's stomp in the same 8 frames passes through)
+  - #62 (enemy projectiles hit players behind white blocks / in pipes)
+  - #63 (the Propeller drill hits no blocks)
+  - #64 (Worlds 2+ interactions)
+  - Comment on #46: the random chest uses C's unseeded `rand()`.
+
 ## 2026-11-28 (146) - Claude (instance 2): GitHub issues #33, #38, #40
 
 - #33 (1-2's first Goomba turned at a slope): `world_detect` (smb3_stage_enemies.inc) now looks for

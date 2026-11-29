@@ -352,6 +352,9 @@ at.
 
 ## 7. Worked example: the SMB3 Goomba (code as of 2026-11-26)
 
+*Superseded by the records in `interactions/` (first audit 2026-11-28: `interactions/README.md`
+lists what it found). Kept as the example it was.*
+
 From `smb3_stage_enemies.inc` (`hit_player`): the Goomba does its own collision. It sees each
 player as a box (`pl_box`) and the flags in `pp[]`: small, on the ground, running, star, can't
 be hurt (`isNoDamage`), can carry. Without reading NSMBW's attack types:
