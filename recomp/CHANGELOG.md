@@ -6,6 +6,19 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (165) - Claude (instance 2): #44 - no turn the moment he lands
+
+User: he turned around instantly when he touched the ground - make it feel more natural.
+- Landing past his spot (going away from it), he turned about the moment he landed: the
+  control demo's walk starts on the ground and heads straight for the spot. Now an NSMBW
+  character that lands moving away from its spot (faster than GOAL_COAST_MIN 0.1, more than 4
+  away) first coasts to a stop with no input - NSMBW's own slowing down on the ground - and
+  only then does the demo start, so it turns from a stand and walks back. Landing short of the
+  spot (moving towards it) it walks straight on as before.
+- Tested (1-1, SMB3_STAGE_TEST_X=166, the card taken in a running jump - landed at 2703, its
+  spot 2696): slowed from 1.16 to 0.11 over ~24 frames, still facing right, to 2716; then
+  turned and walked back to the spot, turned to the camera, posed, walked off.
+
 ## 2026-11-29 (164) - Claude (instance 2): #44 - the momentum kept, the pose facing the camera
 
 User: the goal box still stopped Mario's physics (moving into it, he stopped and fell straight

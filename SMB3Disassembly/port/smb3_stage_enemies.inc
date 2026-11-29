@@ -625,6 +625,7 @@ static int goal_stop_timer(void) { return goal.phase != 0; }
 #define PL_FLAG_FACE_CAMERA  99                  /* (Walk's wait turns mAngle.y to 0 - the camera - while set: walkAction_Wait) */
 #define PL_ANGLE_Y           258                 /* (mAngle.y, s16: 0 = facing the camera) */
 #define GOAL_STILL_FRAMES    8
+#define GOAL_COAST_MIN       0.1f                /* (landed going away from the spot faster than this: it slows down by itself first) */
 #define PL_KIME_STATE        1008                /* (its progress: 0 = to start) */
 #define PL_FLAG_KIME         108                 /* (posing: cleared by it at the end) */
 /* the players at the goal (issue #44, the user's spec):
@@ -695,6 +696,14 @@ static void goal_players(int start) {
             if (!(R32(pl + PL_BG_CROSS1) & 1)) { any = 1; if (!retro_is_player(pl)) all_there = 0;
                 if (getenv("SMB3_GOAL_LOG")) rt_log("smb3", "goal: player %d in the air: x %.1f y %.1f vx %.2f", n + 1, RF(pl + PL_POS) - L.lx, RF(pl + PL_POS + 4), RF(pl + PL_SPEED_F_));
                 continue; }
+            if (!retro_is_player(pl) && goal_st[n] == GS_DEMO) {         /* (landed going away from its spot: it coasts to a stop first - no
+                                                                            input, NSMBW's own slowing down - then turns and walks back,
+                                                                            rather than turning about the moment it lands) */
+                float vx = RF(pl + PL_SPEED_F_), dx = goal_spot[n] - (RF(pl + PL_POS) - L.lx);
+                if ((vx > GOAL_COAST_MIN || vx < -GOAL_COAST_MIN) && dx * vx < 0.0f && (dx > 4.0f || dx < -4.0f)) {
+                    any = 1; all_there = 0;
+                    if (getenv("SMB3_GOAL_LOG")) rt_log("smb3", "goal: player %d coasts to a stop: x %.1f vx %.2f (its spot %.0f)", n + 1, RF(pl + PL_POS) - L.lx, vx, goal_spot[n]);
+                    continue; } }
             gcall(blk_ctx, blk_base, A_START_CONTROL_DEMO, 1, pl);       /* (again each frame until it holds: harmless once in) */
             if (getenv("SMB3_GOAL_LOG")) { rt_log("smb3", "goal: player %d waits for control: x %.1f y %.1f ready %d", n + 1, RF(pl + PL_POS) - L.lx, RF(pl + PL_POS + 4), gcall(blk_ctx, blk_base, A_CONTROL_READY, 1, pl));
                 static int dumped; if (!dumped) { dumped = 1; char b[400]; int k = 0; for (int i = 0; i < 48; i += 4) k += snprintf(b + k, sizeof b - k, "%08X ", R32(0x80354BECu + i)); rt_log("smb3", "goal: control state id: %s", b); } }
