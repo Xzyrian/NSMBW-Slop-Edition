@@ -6,6 +6,26 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (175) - Claude (instance 2): SMW Yoshi's Island 1 - the slanted pipes hold players up (#66)
+
+Yoshi's Island 1 (SMW level $29) has three slanted pipes at columns 75-91: their top surfaces are
+45-degree slopes ($1AA, $1AB; SlopeHeights $0F..$00), each with one of SMW's slope assists
+($1E2, $1F7, $1F8) under it, the bodies ($03F) and edges ($0A1-$0A6) passable. A player jumping
+onto one met the slope's low edge, fell into the tile under it - the assist, passable whenever a
+slope is above it ("a hill's body passes") - and on through the pipe to the ground. NSMBW's
+collision wants ground under a slope's low edge. Now an assist under a slope is a one-way top
+(`UNIT_TOP`) in `smw_stage_unit`: landing on it from above holds, and from below and the sides
+it still passes, as SMW's background hills need.
+- Tested (headless; SMW file 1, the map's left to Yoshi's Island 1, SMW_STAGE_TEST_X=73, right and
+  a jump): before, up to row 19.8 at column 75 and down through the pipe to row 24; now on the
+  first pipe's slope, up to its top (column 77, row 18), into the gap and up the second and the
+  third. The background hill at columns 178-192: walked under on row 24 as before.
+- New test switch `SMW_STAGE_TILES="c0,c1,r0,r1"`: the Map16 numbers there, and the slopes
+  $1AA-$1AF's heights and NSMBW flags. Test runs into SMW stages need PLACED_SIGN="placed at"
+  for drive.py's script (its default only knows SMB3's).
+
+---
+
 ## 2026-11-29 (174) - Claude (instance 2): SMB3 - Piranha fireballs, hammers and boomerangs miss hidden players (#62)
 
 SObj_PlayerCollide (prg007, PRG007_B805) leaves out a Player behind the scenery (Player_Behind_En).

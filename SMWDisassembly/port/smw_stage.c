@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
+static int slope_flags(uint16_t t, uint64_t *f);   /* (below: the collision) */
 RT_STATE_FILE
 
 extern const uint8_t smw_rom[]; extern const uint32_t smw_rom_size;
@@ -257,6 +258,12 @@ static int capture(void) {
     L.ok = 1; L.placed = 0; tex_ready = 0;
     rt_log("smw", "stage: level %02X: %d screens, %d tiles drawn (texture 256 x %d), Mario at %d,%d, layer 2 %dx%d at %d,%d (layer 1 %d,%d)%s%s",
            L.level, screens, n, tex_h, L.sx, L.sy, L.bg_w, L.bg_h, h2, v2, h1, v1, L.fixed ? ", one screen (its ground carried out)" : "", L.side_exit ? ", off its sides to the map" : "");
+    {   const char *e = getenv("SMW_STAGE_TILES"); int c0, c1, r0, r1;      /* (testing: "c0,c1,r0,r1" - the Map16 numbers there) */
+        if (e && sscanf(e, "%d,%d,%d,%d", &c0, &c1, &r0, &r1) == 4) for (int r = r0; r <= r1 && r < LH; r++) { char b[600]; int o = 0;
+            for (int c = c0; c <= c1 && c < L.w && o < 590; c++) o += snprintf(b + o, sizeof b - o, " %03X", L.tile[r * L.w + c]);
+            rt_log("smw", "tiles row %2d:%s", r, b); }
+        if (e) for (uint16_t t = 0x1AA; t <= 0x1AF; t++) { int id = L.slope_id[t - 0x16E] & 0x1F; const uint8_t *h = L.heights[id]; uint64_t f = 0; slope_flags(t, &f);
+            rt_log("smw", "slope %03X: id %d heights %02X..%02X flags %016llX", t, id, h[0], h[15], (unsigned long long)f); } }
     if (getenv("SMW_STAGE_MAP"))                                         /* (testing: the classes, rows 10-26) */
         for (int r = 10; r < LH; r++) { char line[MAXW + 1]; int c; for (c = 0; c < L.w; c++) { uint16_t t = L.tile[r * L.w + c];
             line[c] = t < 0x100 ? '.' : t <= 0x110 ? '=' : t <= 0x16D ? '#' : t <= 0x1D7 ? '/' : t <= 0x1FA ? '#' : '~'; } line[c] = 0; rt_log("smw", "map %2d %s", r, line); }
@@ -305,9 +312,9 @@ int smw_stage_unit(uint32_t x, uint32_t y, uint64_t *flags) {
     if (t <= 0x110) { *flags = UNIT_TOP; return 1; }
     if (t <= 0x16D) { *flags = UNIT_SOLID; return 1; }
     if (t <= 0x1D7) return slope_flags(t, flags);
-    if (t <= 0x1FA) {                                                    /* (SMW's slope assists: under a slope, the slope above carried down for a foot in it - a hill's body passes; elsewhere ground) */
+    if (t <= 0x1FA) {                                                    /* (SMW's slope assists: under a slope a one-way top - NSMBW's collision wants ground under a slope's low edge, or a foot landing there goes through it into what's below (issue #66: Yoshi's Island 1's slanted pipes); from below and the sides a hill's body still passes. Elsewhere ground) */
         uint16_t up = ty > 0 ? L.tile[(ty - 1) * L.w + tx] : 0x25;
-        *flags = up >= 0x16E && up <= 0x1D7 ? 0 : UNIT_SOLID; return 1; }
+        *flags = up >= 0x16E && up <= 0x1D7 ? UNIT_TOP : UNIT_SOLID; return 1; }
     return 1;                                                            /* (lava: passed for now) */
 }
 
