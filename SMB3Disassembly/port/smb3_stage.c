@@ -1189,8 +1189,13 @@ static void bust_start(int tx, int ty) {
 /* -- the 10-coin brick (LATP_10Coin / LATP_Coin): 200 frames and 10 more coins while it lasts -- */
 static struct { int id, count, timer; } b10;
 /* -- items (ObjInit_/ObjNorm_ PUpMush, PUp1UpMush, StarOrSuit, FireFlower, SuperLeaf) -- */
-#define NITEM 1                                  /* (SMB3: the power-up is always object slot 5) */
-typedef struct { int on, kind, x16, y16, xvel, yvel, xfrac, yfrac, timer, timer2, var1, var2, det, flip, block_y, down, pounded, slope; } item_t;
+/* SMB3's power-up is always object slot 5 (one at a time); here, the agreed exception (issue #58,
+   CHARACTERS_AND_GAMES.md rule 6, as NSMBW): one per player in the stage, out of the block one after
+   another (`wait`), every other one the other way (`fall`) */
+#define NITEM 8
+#define ITEM_GAP 0x10                            /* (frames between one player's power-up and the next's) */
+typedef struct { int on, kind, x16, y16, xvel, yvel, xfrac, yfrac, timer, timer2, var1, var2, det, flip, block_y, down, pounded, slope, wait, fall; } item_t;
+static int stage_players(void);                  /* (smb3_stage_enemies.inc: the players in the stage) */
 static float cam_l_, cam_r_;                     /* (this frame's screen, level pixels: smb3_stage_enemies.inc objs_frame) */
 static void item_move_slopes(item_t *it);        /* (smb3_stage_enemies.inc: Object_Move as the enemies', in a slope level) */
 static item_t items[NITEM];
@@ -1239,25 +1244,29 @@ static void pop_coin(int tx, int ty) {           /* LATP_CoinCommon -> PRG000_C4
     pops[i].on = 1; pops[i].x = (tx * 16) | 4; pops[i].y = ty * 16 - 24; pops[i].vy = -5; pops[i].counter = 0; pops[i].who = hit_who;
 }
 static void item_spawn(int kind, int tx, int ty, int down, int pounded) {
-    for (int i = 0; i < NITEM; i++) {                                    /* (Level_PrepareNewObject on slot 5: replaces it) */
+    int want = stage_players(); if (want < 1) want = 1; if (want > NITEM) want = NITEM;
+    mush_fall = (tx * 16 + 8) >= (hit_x - L.lx) ? 1 : 0;                 /* (Mushroom_SetFall: away from the player) */
+    for (int k = 0, from = 0; k < want; k++) {
+        int i = from; while (i < NITEM && items[i].on) i++;              /* (a free slot - none: the oldest goes, as SMB3's slot 5 is replaced) */
+        if (i == NITEM) i = k;
+        from = i + 1;
         item_t *it = &items[i]; memset(it, 0, sizeof *it);
+        it->wait = k * ITEM_GAP; it->fall = k & 1 ? !mush_fall : mush_fall;
         /* (ObjNorm_BounceDU at position 10: hit from below - 1 pixel above the block; from above - 8 below its top) */
         it->on = 1; it->kind = kind; it->x16 = tx * 16 * 16; it->y16 = (ty * 16 + (down ? 8 : -1)) * 16; it->block_y = ty * 16;
         it->timer2 = 0x10;                                               /* (no collecting for 16 frames) */
         it->down = down; it->pounded = pounded;
-        mush_fall = (tx * 16 + 8) >= (hit_x - L.lx) ? 1 : 0;             /* (Mushroom_SetFall: away from the player) */
         if (kind == SPR_LEAF) {                                          /* ObjInit_SuperLeaf: Leaf_YVels / Leaf_TimerVals by Player_BounceDir */
             it->y16 = (ty * 16 + (down ? 0x0C : -0x0D)) * 16;
             it->timer = down ? 0x08 : 0xFF; it->yvel = down ? 0x04 : (int8_t)0xE0;
         } else if (down) {                                               /* (knocked out downward: Y velocity $10, no rise) */
             it->yvel = 0x10;
-            if (kind == SPR_STAR || kind == SPR_FROG) it->xvel = mush_fall ? 0x10 : -0x10;
+            if (kind == SPR_STAR || kind == SPR_FROG) it->xvel = it->fall ? 0x10 : -0x10;
         } else {
             it->timer = 0x3D;                                            /* (out of the box: PowerUp_DoRaise) */
-            if (kind == SPR_STAR || kind == SPR_FROG) { it->xvel = mush_fall ? 0x10 : -0x10; it->yvel = -0x38; }   /* (ObjInit_StarOrSuit: up, PowerUp_BounceXVel) */
+            if (kind == SPR_STAR || kind == SPR_FROG) { it->xvel = it->fall ? 0x10 : -0x10; it->yvel = -0x38; }   /* (ObjInit_StarOrSuit: up, PowerUp_BounceXVel) */
         }
-        rt_log("smb3", "item %d out of the block at %d,%d%s", kind, tx, ty, down ? " (downward)" : "");
-        return;
+        rt_log("smb3", "item %d out of the block at %d,%d%s (%d of %d)", kind, tx, ty, down ? " (downward)" : "", k + 1, want);
     }
 }
 /* ---- the P-Switch (TILEA_PSWITCH $F2, a tile): stood on (the feet, not the head - prg008
@@ -1334,7 +1343,7 @@ static void hit_block(int tx, int ty, int big, int star, int down) {
     if (!is_block(v)) return;
     int k = 0; while (k < NBUMP && bumps[k].on) k++;
     if (k == NBUMP) return;                                              /* (no bump slot: nothing happens) */
-    if (items[0].on && items[0].timer && (items[0].x16 >> 8) == tx) return;   /* (its power-up still rising) */
+    for (int i = 0; i < NITEM; i++) if (items[i].on && (items[i].timer || items[i].wait) && (items[i].x16 >> 8) == tx) return;   /* (its power-ups still coming out) */
     int p = LATP_Q[v - T_QFLOWER], r = LATR_Q[v - T_QFLOWER], item = -1;
     switch (p) {
     case 1: item = big ? SPR_FLOWER : SPR_MUSHROOM; break;               /* LATP_Flower */
@@ -1397,6 +1406,7 @@ static void obj_move_flat(item_t *it) {
 static void items_frame(void) {
     for (int i = 0; i < NITEM; i++) {
         item_t *it = &items[i]; if (!it->on) continue;
+        if (it->wait) { if (--it->wait == 0 && it->kind == SPR_LEAF) sfx_level1(SFX1_RISE); continue; }   /* (the next player's: still in the block) */
         if (it->timer2) it->timer2--;
         if (it->kind == SPR_LEAF) {                                      /* ObjNorm_SuperLeaf */
             if (it->timer) {
@@ -1423,7 +1433,7 @@ static void items_frame(void) {
                 continue;
             }
             if (it->kind == SPR_MUSHROOM || it->kind == SPR_1UP) {      /* ObjNorm_PUpMush */
-                if ((it->det & 4) && it->xvel == 0) it->xvel = mush_fall ? 0x10 : -0x10;   /* (PowerUp_BounceXVel) */
+                if ((it->det & 4) && it->xvel == 0) it->xvel = it->fall ? 0x10 : -0x10;   /* (PowerUp_BounceXVel) */
                 obj_move(it);
             } else if (it->kind == SPR_STAR || it->kind == SPR_FROG) {   /* ObjNorm_StarOrSuit */
                 obj_move(it);
@@ -1444,7 +1454,7 @@ static void items_touch(ppc_context *ctx, uint8_t *base, uint32_t pl, int n, flo
     float lx = px - L.lx, lyb = -py - L.ly;                              /* (player's feet, level pixels) */
     for (int i = 0; i < NITEM; i++) {
         item_t *it = &items[i];
-        if (!it->on || it->timer2 || (it->kind != SPR_LEAF && it->timer)) continue;   /* (PowerUp_DoHitTest: not while Timer2 / rising) */
+        if (!it->on || it->wait || it->timer2 || (it->kind != SPR_LEAF && it->timer)) continue;   /* (PowerUp_DoHitTest: not while Timer2 / rising) */
         if (it->pounded && it->kind == SPR_LEAF) { if (it->yvel < 0) continue; it->pounded = 0; }   /* (out of a pounded block: not till the top of its rise) */
         int x = it->x16 >> 4, y = it->y16 >> 4;
         if (lx + 6 < x + 2 || lx - 6 > x + 14 || lyb < y + 2 || lyb - h > y + 14) continue;
@@ -1982,7 +1992,7 @@ static void proc_draw(ppc_context *ctx, uint8_t *base) {
     gx_setup(ctx, base);
     /* the tiles that show: from the camera's middle +- 2 screens */
     float zt = pz - 400.0f, zs = pz - 410.0f;
-    int nx = 0; for (int i = 0; i < NPOP; i++) nx += pops[i].on; for (int k = 0; k < NGCOIN; k++) nx += gcoins[k].on; for (int i = 0; i < NITEM; i++) nx += items[i].on; for (int i = 0; i < NBUMP; i++) nx += bumps[i].on;
+    int nx = 0; for (int i = 0; i < NPOP; i++) nx += pops[i].on; for (int k = 0; k < NGCOIN; k++) nx += gcoins[k].on; for (int i = 0; i < NITEM; i++) nx += items[i].on && !items[i].wait;   /* (as drawn: one still in the block isn't - the count must match the quads) */ for (int i = 0; i < NBUMP; i++) nx += bumps[i].on;
     for (int i = 0; i < NBUST; i++) nx += busts[i].on * 4; for (int i = 0; i < NSCORE; i++) nx += scores[i].value ? 2 : 0;
     for (int i = 0; i < 8; i++) nx += RC_SHOWN(i) ? 3 : 0;
     nx += objs_quads() + th_quads() + bt_quads() + mg_quads();
@@ -2029,7 +2039,7 @@ static void proc_draw(ppc_context *ctx, uint8_t *base) {
         half_quad(half_of(pl == 0xFF ? 0x59 : pl), pl == 0xFF ? -10000 : scores[i].x, scores[i].y, zt + 3, 0, 0);
         half_quad(half_of(SCORE_PAT_R[v - 1]), scores[i].x + 8, scores[i].y, zt + 3, 0, 0);
     }
-    for (int i = 0; i < NITEM; i++) if (items[i].on) {                   /* items: while in the box only the part above it shows */
+    for (int i = 0; i < NITEM; i++) if (items[i].on && !items[i].wait) {   /* items: while in the box only the part above it shows */
         int sl = spr_slot0 + items[i].kind; SLOT_UV(sl, u0, v0);
         float u1 = u0 + 16 / 256.0f, v1 = v0 + 16 / (float)tex_h;
         int x = items[i].x16 >> 4, y = items[i].y16 >> 4, yb = y + 16;

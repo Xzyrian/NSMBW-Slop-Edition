@@ -6,6 +6,26 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (178) - Claude (instance 2): SMB3 blocks - a power-up for each player (#58)
+
+The agreed exception (CHARACTERS_AND_GAMES.md rule 6, as NSMBW): a ? block or brick with a
+power-up gives one per player in the stage. smb3_stage.c's items: NITEM 1 (SMB3's object slot 5)
+is now 8; `item_spawn` makes one for each player (`stage_players`, smb3_stage_enemies.inc - the
+players on: pp[].on), out of the block one after another (`wait`: 16 frames apart, unseen and
+untouchable while waiting; the hit_block guard waits for them all), every other one bounced the
+other way (`fall`, per item - the global mush_fall was SMB3's one item's). A free slot each; with
+none the oldest goes, as SMB3's slot 5 is replaced. The kind is the hitter's (a big one's
+Fire Flower / Leaf for all).
+- A hang found in testing: the overlay's quad count (`nx`) counted an item still in the block,
+  which isn't drawn - the GX FIFO went out of step ("unknown FIFO opcode 3F") and the game stopped.
+  It counts only drawn items now.
+- Test switch `SMB3_STAGE_TEST_ITEMS=n`: as if n players (a one-player run).
+- Tested (headless, 1-1, SMB3_STAGE_TEST_TILES="2,22,60" - a mushroom block over the start, a
+  jump, SMB3_STAGE_TEST_ITEMS=3): "item 0 out of the block at 2,22 (1 of 3) ... (3 of 3)", the
+  three out 16 frames apart, two right, one left. Not run with real extra players.
+
+---
+
 ## 2026-11-29 (177) - Claude (instance 2): SMB3 doors - NSMBW characters go in NSMBW's way (#51, part)
 
 An NSMBW character at an SMB3 door (up, smb3_stage_pipes.inc) was held still a moment and hidden.

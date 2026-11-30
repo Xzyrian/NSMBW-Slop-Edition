@@ -47,6 +47,9 @@ static int kill_tally[8];                        /* Kill_Tally, a player's */
 /* the players as SMB3's Player: this frame's (from player_blocks) */
 static struct { int on; uint32_t pl; int x, y, xvel, yvel, small, flip, dash, ground, star, noharm, cancarry, mdlcarry, slide;
                 int mini, hip, drill, spin, penguin; uint64_t seen; } pp[8];   /* (the NSMBW-only actions, issue #55: Mini, ground pound falling, propeller drill falling, spin jump, Penguin slide) */
+static int stage_players(void) {                 /* (issue #58: a power-up each; SMB3_STAGE_TEST_ITEMS=n - testing: as if n players) */
+    const char *e = getenv("SMB3_STAGE_TEST_ITEMS"); if (e && atoi(e) > 0) return atoi(e);
+    int c = 0; for (int k = 0; k < 8; k++) c += pp[k].on != 0; return c; }
 int rt_player_sliding(ppc_context *ctx, uint8_t *base, uint32_t pl);   /* (rt_retro.c) */
 const char *rt_player_state(ppc_context *ctx, uint8_t *base, uint32_t pl);
 static uint64_t objs_exec_frame;                 /* (a player's executeMain ran this frame: the game isn't paused or stopped) */
