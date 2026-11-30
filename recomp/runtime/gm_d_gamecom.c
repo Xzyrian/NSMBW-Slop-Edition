@@ -97,8 +97,12 @@ static void gc_player1upColor(GM_CTX, gptr text, uint32_t player) {
     BL(0x8180AEC0u, mfn_81844FCC);
 }
 
+/* (the pause menu's Exit Course is open on courses already cleared: SMB3 and SMW stages run in
+   NSMBW's course 1-1 as a shell, so they'd go by 1-1's - always open there, issue #76) */
+int smb3_stage_on(void); int smw_stage_on(void);
 static void gc_isNowCourseClear(GM_CTX) {
     I2_FN(0x8180AFF0u);
+    if (smb3_stage_on() || smw_stage_on()) { R(3) = 1; return; }
     R(3) = 0x81860000u - 508; R(3) = gm_u8(R(3) + 2); CMPU(R(3), 0); R(3) = 1;
     if (!CR_BIT(ctx, 2)) return;
     R(4) = gm_u32(0x80430000u - 24032); if (CMPU(R(4), 0) != 0) return;

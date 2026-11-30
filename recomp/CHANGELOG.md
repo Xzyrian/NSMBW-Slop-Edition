@@ -6,6 +6,20 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (169) - Claude (instance 2): Exit Course in SMB3 and SMW stages (#76)
+
+NSMBW (the module's `dGameCom::isNowCourseClear`, gm_d_gamecom.c) opens the pause menu's Exit
+Course only on cleared courses, unless `always_exit_course` is set. SMB3 and SMW stages run in
+NSMBW's course 1-1 as a shell, so they went by whether the NSMBW save has 1-1 cleared. Now
+`gc_isNowCourseClear` answers yes while `smb3_stage_on()` or `smw_stage_on()`; nothing is written
+to the save, and NSMBW's own courses keep their rule.
+- Tested (headless, SMB3 1-1 without the map): + , down, 2 (Exit Course), right, 2 (Yes on
+  dYesNoWindow_c) - "stage exit ... r5 00000002" (Exit_e 2), and the stage restarted (the no-map
+  loop). The check was seen called with smb3 1. SMW not run (same check).
+- Later, the rule could follow the host game (#27).
+
+---
+
 ## 2026-11-29 (168) - Claude (instance 2): SMB3 1-5's end pipe can be entered (#73)
 
 1-5's end pipe hangs from the ceiling at columns 140-141, row 17 (jumped up into, up held), and its
