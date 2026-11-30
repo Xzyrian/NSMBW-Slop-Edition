@@ -6,6 +6,19 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (191) - Claude (instance 2): dummies tool - the port from settings.ini
+
+User: the tool doesn't connect, "using the same port between the two". The PC log had the game
+listening on 41795 and no packet at all; settings.ini has `net_port = 1234` (online play) and no
+dummy_port, so most likely the tool was set to the online port. Now the tool reads dummy_port
+from settings.ini next to it (game\), default 41795, labels the box "(not the online port)",
+and when nothing answers it names the port it sent to and the one the game listens on. The game
+logs the first 5 packets reaching the dummies port (`[dummies] packet from ...`) to tell "nothing
+arrived" from "arrived but refused" next time. (Wine doesn't run in the cloud box, so the
+Windows window itself is untested there.)
+
+---
+
 ## 2026-11-30 (190) - Claude (instance 2): dummies - artificial players (phase 1)
 
 User: a tool to add dummy players, a number of them, each with a model of its own; per run a mode,

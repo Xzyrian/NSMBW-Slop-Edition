@@ -82,7 +82,19 @@ static HWND h_port, h_count, h_mode, h_btn, h_status;
 static int connected, cur_n, cur_mode;
 static DWORD last_answer, connect_time;
 
+static int cur_port;
 static void set_status(const char *s) { SetWindowTextA(h_status, s); }
+/* the game's dummies port: settings.ini next to this exe (the game folder) - dummy_port, else 41795
+   (not net_port: that's online play's) */
+static int settings_port(void) {
+    char p[MAX_PATH]; DWORD n = GetModuleFileNameA(NULL, p, MAX_PATH); int port = 41795;
+    if (!n || n >= MAX_PATH) return port;
+    char *sl = strrchr(p, '\\'); if (!sl) return port;
+    strcpy(sl + 1, "settings.ini");
+    FILE *f = fopen(p, "r"); if (!f) return port;
+    char line[200]; while (fgets(line, sizeof line, f)) sscanf(line, " dummy_port = %d", &port);
+    fclose(f); return port;
+}
 static void read_controls(void) {
     char b[16]; GetWindowTextA(h_count, b, sizeof b); cur_n = atoi(b);
     if (cur_n < 0) cur_n = 0;
@@ -98,10 +110,11 @@ static void do_connect(HWND w) {
     char b[16]; GetWindowTextA(h_port, b, sizeof b); int port = atoi(b);
     if (port <= 0 || port > 65535) { set_status("The port should be a number (the game's dummy_port, 41795 if not set)"); return; }
     if (!net_open(port)) { set_status("Can't open a network socket"); return; }
-    read_controls(); send_set(cur_n, cur_mode);
+    read_controls(); send_set(cur_n, cur_mode); cur_port = port;
     connected = 1; last_answer = 0; connect_time = GetTickCount();
     SetTimer(w, ID_TIMER, 500, NULL);
-    SetWindowTextA(h_btn, "Disconnect"); EnableWindow(h_port, FALSE); set_status("Waiting for the game...");
+    SetWindowTextA(h_btn, "Disconnect"); EnableWindow(h_port, FALSE);
+    { char m[96]; snprintf(m, sizeof m, "Waiting for the game on 127.0.0.1:%d...", port); set_status(m); }
 }
 static HWND mk(HWND p, const char *cls, const char *txt, DWORD st, int x, int y, int w, int h, int id) {
     HWND c = CreateWindowExA(!strcmp(cls, "EDIT") ? WS_EX_CLIENTEDGE : 0, cls, txt, WS_CHILD | WS_VISIBLE | st, x, y, w, h, p, (HMENU)(INT_PTR)id, GetModuleHandleA(NULL), NULL);
@@ -111,8 +124,9 @@ static HWND mk(HWND p, const char *cls, const char *txt, DWORD st, int x, int y,
 static LRESULT CALLBACK wndproc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
     case WM_CREATE:
-        mk(w, "STATIC", "Game port:", 0, 12, 15, 90, 18, 0);
-        h_port = mk(w, "EDIT", "41795", ES_NUMBER | WS_TABSTOP, 110, 12, 70, 22, ID_PORT);
+        mk(w, "STATIC", "Dummies port:", 0, 12, 15, 90, 18, 0);
+        { char pb[16]; snprintf(pb, sizeof pb, "%d", settings_port()); h_port = mk(w, "EDIT", pb, ES_NUMBER | WS_TABSTOP, 110, 12, 60, 22, ID_PORT); }
+        mk(w, "STATIC", "(not the online port)", 0, 176, 15, 110, 18, 0);
         mk(w, "STATIC", "Dummies (1-7):", 0, 12, 45, 95, 18, 0);
         h_count = mk(w, "EDIT", "3", ES_NUMBER | WS_TABSTOP, 110, 42, 40, 22, ID_COUNT);
         CreateWindowExA(0, "msctls_updown32", "", WS_CHILD | WS_VISIBLE | 0x0002 /*UDS_SETBUDDYINT*/ | 0x0004 /*UDS_ALIGNRIGHT*/ | 0x0020 /*UDS_ARROWKEYS*/ | 0x0008 /*UDS_AUTOBUDDY*/,
@@ -126,7 +140,7 @@ static LRESULT CALLBACK wndproc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
         SendMessageA(h_mode, CB_ADDSTRING, 0, (LPARAM)"Bot (play the level)");
         SendMessageA(h_mode, CB_SETCURSEL, 3, 0);
         h_btn = mk(w, "BUTTON", "Connect", BS_DEFPUSHBUTTON | WS_TABSTOP, 12, 108, 268, 30, ID_CONNECT);
-        h_status = mk(w, "STATIC", "Start the game, then Connect. Count and mode can change while connected.", SS_LEFT, 12, 148, 268, 48, ID_STATUS);
+        h_status = mk(w, "STATIC", "Start the game, then Connect. Count and mode can change while connected.", SS_LEFT, 12, 148, 268, 70, ID_STATUS);
         return 0;
     case WM_COMMAND:
         if (LOWORD(wp) == ID_CONNECT) do_connect(w);
@@ -137,7 +151,11 @@ static LRESULT CALLBACK wndproc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
             char r[256], d[256];
             read_controls(); send_set(cur_n, cur_mode);
             if (net_recv(r, sizeof r)) { last_answer = GetTickCount(); describe(r, d, sizeof d); set_status(d); }
-            else if (GetTickCount() - (last_answer ? last_answer : connect_time) > 2500) set_status("No answer - is the game running (and dummy_port the same)?");
+            else if (GetTickCount() - (last_answer ? last_answer : connect_time) > 2500) {
+                char m[200];
+                snprintf(m, sizeof m, "No answer on port %d. Is the game running? It listens on %d (settings.ini dummy_port; the game log says so: [dummies] listening...).", cur_port, settings_port());
+                set_status(m);
+            }
         }
         return 0;
     case WM_CLOSE: if (connected) send_bye(); DestroyWindow(w); return 0;
@@ -153,7 +171,7 @@ int WINAPI WinMain(HINSTANCE hi, HINSTANCE prev, LPSTR cmd, int show) {
     wc.hCursor = LoadCursor(NULL, IDC_ARROW); wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     wc.hIcon = LoadIcon(NULL, IDI_APPLICATION);
     RegisterClassA(&wc);
-    RECT r = {0, 0, 292, 206}; DWORD st = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    RECT r = {0, 0, 292, 226}; DWORD st = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     AdjustWindowRect(&r, st, FALSE);
     HWND w = CreateWindowA("NSMBWDummies", "NSMBW Dummies", st, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, NULL, NULL, hi, NULL);
     ShowWindow(w, show); UpdateWindow(w);

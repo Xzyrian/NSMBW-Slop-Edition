@@ -116,7 +116,7 @@ static void open_port(void) {
     {   char p[1200]; snprintf(p, sizeof p, "%s/settings.ini", g_root); FILE *f = fopen(p, "r");
         if (f) { char line[160]; while (fgets(line, sizeof line, f)) sscanf(line, " dummy_port = %d", &port); fclose(f); } }
     if (getenv("RT_DUMMY_PORT")) port = atoi(getenv("RT_DUMMY_PORT"));
-    if (port <= 0) return;
+    if (port <= 0) { rt_log("dummies", "off (dummy_port = 0)"); return; }
 #ifdef _WIN32
     { WSADATA w; WSAStartup(MAKEWORD(2, 2), &w); }
 #endif
@@ -141,6 +141,7 @@ void dummies_poll(void) {
         int n = (int)recvfrom(dsk, b, sizeof b - 1, 0, (struct sockaddr *)&from, &fl);
         if (n <= 0) break;
         b[n] = 0;
+        {   static int seen; if (seen++ < 5) rt_log("dummies", "packet from %s:%u: %.40s", inet_ntoa(from.sin_addr), ntohs(from.sin_port), b); }   /* (the first few: diagnosis) */
         if (ntohl(from.sin_addr.s_addr) >> 24 != 127) continue;          /* (only this PC) */
         char cmd[16] = "", ms[16] = ""; int ver = 0, cnt = 0;
         if (sscanf(b, "NSMBWDUMMIES %d %15s %d %15s", &ver, cmd, &cnt, ms) < 2 || ver != 1) { continue; }

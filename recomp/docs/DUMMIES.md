@@ -35,8 +35,8 @@ so it loses lives. It's for filling the screen and testing, not finishing levels
 ## Settings
 
 `settings.ini`: `dummy_port = 41795` (the UDP port the game listens on, on this PC only;
-`0` turns it off). The window's **Game port** must match. For tests, `RT_DUMMY_PORT`
-overrides it.
+`0` turns it off). This is not `net_port` (online play's port). The window reads it from the
+`settings.ini` next to it, so it normally needs no change. For tests, `RT_DUMMY_PORT` overrides it.
 
 ## Protocol (for other tools)
 
