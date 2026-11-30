@@ -22,6 +22,12 @@ hitch on a real GPU.
   so a short stall when a level starts, not during play. Left as it is.
 llvmpipe itself is too slow to say anything about the GPU side (most of its time is its own
 rasterizing); the CPU side of GL drawing (gl_draw: batching, vertex transform) was ~2% there.
+Also: NSMBW_PROFILE_SCENE=n (Linux profiler) samples only while scene n runs. The 250-330 ms
+frames seen in a paced SMB3 run are scene changes (scene 7 / 10, the screen faded out); in the
+unpaced benchmark scene 7 takes little CPU, so most of that is the game waiting, not computing.
+In 1-1's scene 7 the top item is fn_801A3880 (25%), the same 3D-sound function as in play - a
+native version would have to replay its stack stores and poll points exactly (the hashes include
+both), so it's left for now.
 
 ---
 

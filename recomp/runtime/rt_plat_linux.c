@@ -47,8 +47,10 @@ static void on_segv(int sig) {
 /* NSMBW_PROFILE=1: SIGPROF sampler (1 kHz of CPU time); leaf addresses -> nsmbw_profile.txt on exit */
 #define LPROF_N 65536
 static uintptr_t lprof_pc[LPROF_N]; static uint32_t lprof_cnt[LPROF_N]; static uint64_t lprof_samples;
+static int prof_scene = -1;                     /* NSMBW_PROFILE_SCENE=n: only samples while scene n runs */
 static void prof_sig(int sig, siginfo_t *si, void *uc) {
     (void)sig; (void)si;
+    if (prof_scene >= 0 && (int)R16(0x80428732u) != prof_scene) return;
     uintptr_t pc = (uintptr_t)((ucontext_t *)uc)->uc_mcontext.gregs[REG_RIP];
     uint32_t h = (uint32_t)(pc * 2654435761u) & (LPROF_N - 1);
     for (int k = 0; k < 64; k++) { uint32_t i = (h + k) & (LPROF_N - 1);
@@ -69,6 +71,7 @@ static void prof_write(void) {
 static void prof_term(int sig) { (void)sig; prof_write(); _exit(0); }
 static void prof_start(void) {
     const char *e = getenv("NSMBW_PROFILE"); if (!e || *e != '1') return;
+    { const char *s = getenv("NSMBW_PROFILE_SCENE"); if (s) prof_scene = atoi(s); }
     struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = prof_sig; sa.sa_flags = SA_SIGINFO | SA_RESTART;
     sigaction(SIGPROF, &sa, NULL);
     signal(SIGTERM, prof_term); signal(SIGINT, prof_term);
