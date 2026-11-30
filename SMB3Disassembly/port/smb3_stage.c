@@ -1603,7 +1603,7 @@ int smb3_stage_powerdown(uint32_t pl, uint32_t *powerup) {
    down and up again (Bouncer_PUpVel, 10 frames) with the Player on it; then ObjNorm_BounceDU's
    launch, Player_YVel -$38 - or -$70 if A was pressed (newly: Pad_Input) while it moved (Timer2).
    NSMBW's own jump is held off meanwhile (smb3_stage_player_exec) */
-static struct { int t, big, jump_was; } nb[8];
+static struct { int t, big, jump_was, rise; } nb[8];   /* (rise: going up from the launch - no float, smb3_stage_player_exec) */
 static int note_item(uint8_t v, int big) {
     switch (v) { case 0x2F: return big ? SPR_FLOWER : SPR_MUSHROOM; case 0x30: return big ? SPR_LEAF : SPR_MUSHROOM; case 0x31: return SPR_STAR; }
     return -1;
@@ -1616,7 +1616,14 @@ static void note_frame(uint32_t pl, int n, float px, float py, int big) {
         nb[n].jump_was = jump;
         if (--nb[n].t == 0) {                                            /* (the launch: NSMBW's jump at that speed) */
             uint32_t fn = R32(R32(pl + AC_VTABLE) + 0x3FC);
-            blk_ctx->f[1].d = blk_ctx->ps1[1] = nb[n].big ? 7.0 : 3.5; blk_ctx->f[2].d = blk_ctx->ps1[2] = RF(pl + 0x10C);
+            /* SMB3's heights, not its speeds (issue #17): ObjNorm_BounceDU's Player_YVel -$38 / -$70
+               rise under SMB3's gravity (5 a frame: Player_mGoomba keeps A's float off, held or not)
+               21.4 / 81.9 pixels. NSMBW's launch falls back 0.34 a frame - but only 0.06 while jump
+               is held (its float: 7.0 held went ~5 times SMB3's height). The float is kept off as
+               SMB3's is (the held jump hidden while rising: nb.rise), and 3.99 / 7.63 give SMB3's
+               heights at 0.34 */
+            blk_ctx->f[1].d = blk_ctx->ps1[1] = nb[n].big ? 7.63 : 3.99;
+            nb[n].rise = 1; blk_ctx->f[2].d = blk_ctx->ps1[2] = RF(pl + 0x10C);
             if (fn) gcall(blk_ctx, blk_base, fn, 4, pl, 1, 0, 2);
             rt_log("smb3", "note block: player %d launched (%s)", n + 1, nb[n].big ? "high" : "low");
         }
@@ -2466,6 +2473,11 @@ void smb3_stage_player_exec(uint32_t pl) {
     if (smb3_stage_on() && !map_on() && L.placed) { int n = (int8_t)R8(pl + PL_PLR_NO); if (n >= 0 && n < 8) slide_start_frame(pl, n); }
     if (smb3_stage_on() && !map_on() && L.placed) { int n = (int8_t)R8(pl + PL_PLR_NO); if (n >= 0 && n < 8) pipe_player_exec(pl, n); }
     if (smb3_stage_on() && !map_on() && th_halted()) { W16(pl + PL_KEY + 4, 0); W16(pl + PL_KEY + 6, 0); }   /* (a Toad House: Player_HaltTick - no buttons yet) */
+    {   int n = (int8_t)R8(pl + PL_PLR_NO);                              /* (rising from a note block: no float - its held jump hidden, as SMB3's Player_mGoomba) */
+        if (n >= 0 && n < 8 && nb[n].rise) {
+            if (!smb3_stage_on() || RF(pl + PL_SPEED + 4) <= 0.0f || (++nb[n].rise > 3 && (R32(pl + PL_BG_CROSS1) & 1))) nb[n].rise = 0;
+            else W16(pl + PL_KEY + 4, R16(pl + PL_KEY + 4) & ~0x0900);
+        } }
     if (smb3_stage_on() && !map_on() && note_bouncing((int8_t)R8(pl + PL_PLR_NO))) {   /* (on a note block's bounce: no jump of NSMBW's own - its press makes the high launch) */
         int n = (int8_t)R8(pl + PL_PLR_NO); uint16_t k = R16(pl + PL_KEY + 4), kt = R16(pl + PL_KEY + 6);
         if (kt & 0x0900) nb[n].big = 1;

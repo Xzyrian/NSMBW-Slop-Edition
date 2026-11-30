@@ -6,6 +6,24 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (176) - Claude (instance 2): SMB3 note blocks - SMB3's bounce heights (#17, part)
+
+The user: NSMBW Mario jumps too high off note blocks. The launch handed NSMBW's jump SMB3's
+speeds (Player_YVel -$38 / -$70 as 3.5 / 7.0 pixels a frame). Measured (headless, note blocks
+under 1-1's start - SMB3_STAGE_TEST_TILES="1,26,2E;2,26,2E;3,26,2E", SMB3_STAGE_TRACE): the
+launch falls back 0.34 a frame, but only 0.06 while jump is held (NSMBW's float) - so a high
+bounce with jump held went far higher than SMB3's. SMB3 has no float there: ObjNorm_BounceDU sets
+Player_mGoomba with the bounce, which keeps the gravity at 5 with A held, so its heights are 21.4
+pixels (low) and 81.9 (high).
+- While rising from a note launch (`nb[n].rise`) the held jump is hidden from NSMBW
+  (`smb3_stage_player_exec`), as mGoomba does; the speeds are those that give SMB3's heights at
+  0.34: 3.99 (low) and 7.63 (high).
+- Measured after: low 21.5, high 81.8, with jump pulsed and held (before: low ~17, high 344 held).
+- Still open (#17): the player doesn't ride the block down and up during its 11 frames (a
+  draw-time offset on the model is needed).
+
+---
+
 ## 2026-11-29 (175) - Claude (instance 2): SMW Yoshi's Island 1 - the slanted pipes hold players up (#66)
 
 Yoshi's Island 1 (SMW level $29) has three slanted pipes at columns 75-91: their top surfaces are
