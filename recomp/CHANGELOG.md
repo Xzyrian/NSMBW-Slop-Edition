@@ -6,6 +6,32 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (170) - Claude (instance 2): SMB3 1-5 - the camera starts on the player, the stage starts sliding (#74)
+
+**The camera** (`smb3_stage_camera`, smb3_stage.c). It only did SMB3's "locked low" vertical
+scroll and began every level at its lowest; 1-5 starts at the top. Now, as the level is placed,
+SMB3's own start is read: `Vert_Scroll` (GamePlay_VStart from the header, LevelLoad prg030) and
+`Level_FreeVertScroll` (byte 6 bits 5-6). The view starts at that height ($EF: the lowest), and:
+mode 0 - as before (locked low once there, unless flying); mode 1 - free, following up and down
+(Player_DoScrolling's $30 / $58 thresholds, -3 a frame up); mode 2 - stays where it began.
+
+**The sliding start** (LEVEL4_INITACT_SLIDE). SMB3's LevelInit_StartSliding has already run when
+the port sees the level loaded, and Level_InitAction's byte is then Player_Slide - nonzero: SMB3's
+own Mario is sliding. Read there (`lvl_init_act`); at the placement each player gets
+`slide_start` (not in the other area of a pipe's junction: `stage_from_jct`). `slide_start_frame`
+(from `smb3_stage_player_exec`): once the player is on the ground, NSMBW's isSlipSaka - for up
+to 12 grounded frames, the slope's flags come a little after the landing - then NSMBW's own slide
+(setSlipAction, dAcPy_c vtable +920). Not for the Frog suit (PowerUp_Ability bit 1; the Hammer
+suit isn't an NSMBW power-up here) or the Retro characters (SMB1 Mario can't slide; SMB3 Mario's
+slide is #75). Dropped after 10 s in the air or on flat ground.
+
+- Tested (headless, 1-5 from the map, SMB3_MAP_TEST_AT=A0,40): "scroll 00, vertical mode 1,
+  starts sliding"; daPlBase_c::StateID_Slip on landing, down the slope into the room below with
+  the camera following, then Walk. 1-1: "scroll EF, vertical mode 0", the view at its lowest as
+  before.
+
+---
+
 ## 2026-11-29 (169) - Claude (instance 2): Exit Course in SMB3 and SMW stages (#76)
 
 NSMBW (the module's `dGameCom::isNowCourseClear`, gm_d_gamecom.c) opens the pause menu's Exit

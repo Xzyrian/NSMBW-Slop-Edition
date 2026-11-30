@@ -24,6 +24,7 @@
 #include "rt_powerup.h"                      /* (the suits are NSMBW power-up states: PU_RACCOON, PU_FROG - POWERUPS.md) */
 #include "nes_apu.h"
 #include "smb3_syms.h"                         /* (out/: the disassembly's addresses) */
+static int lvl_init_act;                         /* (1: the level starts sliding, LEVEL4_INITACT_SLIDE - issue #74) */
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
@@ -258,6 +259,7 @@ static int tile_class(uint8_t t) {               /* 2 solid, 1 solid on top, 0 n
 }
 /* the recompiled SMB3, run unseen from a new game into 1-1 (the same buttons as its test: right,
    up onto 1-1's square, A) */
+static int stage_from_jct;                       /* (this start is the other area of a pipe's junction: no level start action) */
 static int jct_restart;                          /* (the stage starting again after a pipe's junction: SMB3's area up already, the clock kept) */
 /* the Frog suit (smb3_stage_frog.inc) */
 #define FROG_SUIT_CHR_BANK  0x4C                 /* (the suits' sprites, $90-$95: the bank SMB3's big ? blocks load) */
@@ -422,8 +424,9 @@ static int level_load(void) {
         if (q == e) break;
         for (int x = 0; x < L.w && o < 480; x++) for (int y = 0; y < LH; y++) if (L.tile[y * L.w + x] == t) o += snprintf(b + o, sizeof b - o, " %d,%d", x, y);
         rt_log("smb3", "stage: tile %02X at%s", t, o ? b : " -"); e = *q ? q + 1 : q; }
-    rt_log("smb3", "stage: level (tileset %d) loaded: %d x %d tiles, solidity %02X %02X %02X %02X / %02X %02X %02X %02X", nes_ram_ptr()[0x70A], L.w, LH,
-           L.attr[0], L.attr[1], L.attr[2], L.attr[3], L.attr[4], L.attr[5], L.attr[6], L.attr[7]);
+    lvl_init_act = nes_ram_ptr()[SMB3_Level_InitAction] != 0;          /* (by now SMB3 has run Level_InitAction_Do: the byte is Player_Slide - its Mario sliding, LevelInit_StartSliding) */
+    rt_log("smb3", "stage: level (tileset %d) loaded: %d x %d tiles, solidity %02X %02X %02X %02X / %02X %02X %02X %02X (%s)", nes_ram_ptr()[0x70A], L.w, LH,
+           L.attr[0], L.attr[1], L.attr[2], L.attr[3], L.attr[4], L.attr[5], L.attr[6], L.attr[7], lvl_init_act ? "starts sliding" : "no slide start");
     return 1;
 }
 
@@ -464,7 +467,7 @@ static int level_fresh(void) {
        game's, not the area's: PSwitch_SubstTileAndAttr swaps the new area's tiles as they're read) -
        its count kept, the other area's coins / bricks swapped, its song on (music_bg_want) */
     int ps_keep = jct_restart ? pswitch_left() : 0;
-    jct_restart = 0; pipes_reset(); memset(lifted, 0, sizeof lifted);
+    stage_from_jct = jct_restart; jct_restart = 0; pipes_reset(); memset(lifted, 0, sizeof lifted);
     L.ok = 0;                                                            /* (a fresh 1-1 each time: blocks back) */
     blocks_reset();
     if (ps_keep) pswitch_resume(ps_keep);
@@ -1474,6 +1477,7 @@ static void items_touch(ppc_context *ctx, uint8_t *base, uint32_t pl, int n, flo
         it->on = 0;
     }
 }
+static uint8_t slide_start[8]; static int slide_t[8];   /* (the level starts sliding: smb3_stage_player_exec) */
 static float vs_top;                             /* (smb3_stage_camera: the view's top, level pixels - SMB3's Vert_Scroll) */
 #include "smb3_stage_enemies.inc"
 static void sb_frame(void);
@@ -2196,6 +2200,10 @@ static void sb_frame(void) {
    hle_fn_80154F60, dBg_c's camera execute). The playfield is the screen less the bar, so the
    lowest is the level's bottom less that. ---- */
 static int vs_on;                                /* (vs_top: declared before smb3_stage_enemies.inc) */
+/* SMB3's own start (LevelLoad, prg030: Vert_Scroll = GamePlay_VStart[the header's start]; byte 6
+   bits 5-6 Level_FreeVertScroll: 0 locked low unless flying, 1 free - up and down, 2 locked
+   where it began), read as the level is placed (issue #74: 1-5 is free, starting at the top) */
+static int vs_mode, vs_start = 0xEF;
 void smb3_stage_camera(void) {
     if (smb3_stage_on() && map_on()) { vs_on = 0; map_camera(); return; }
     if (!smb3_stage_on() || probe || !L.placed) { vs_on = 0; return; }
@@ -2217,12 +2225,14 @@ void smb3_stage_camera(void) {
     }
     float play = h - SB_H * h / 240.0f, lowest = LH * 16 - play;
     int n = sb_first_player();
-    if (!vs_on || vs_top > lowest) { vs_on = 1; vs_top = lowest; }   /* (the lowest moves with the zoom) */
+    if (!vs_on) { vs_on = 1; vs_top = vs_start >= 0xEF ? lowest : (float)vs_start; }
+    if (vs_top > lowest) vs_top = lowest;                                /* (the lowest moves with the zoom) */
     if (as_scrolling()) {                                                /* (auto scroll: Vert_Scroll is Level_AScrlPosV - AutoScroll_CalcPlayerY) */
         vs_top = (float)AS.posv; if (vs_top > lowest) vs_top = lowest; if (vs_top < 0) vs_top = 0;
     } else if (pp[n].on) {
         int flying = pm[n].fly != 0;
-        if (!(vs_top >= lowest && !flying)) {
+        if (vs_mode == 2) ;                                              /* (locked where it began) */
+        else if (vs_mode == 1 || !(vs_top >= lowest && !flying)) {
             float d = (float)pp[n].y - vs_top;
             if (d < 0x30) { float st = d - 0x30; if (st < -3) st = -3; vs_top += st; if (vs_top < 0) vs_top = 0; }
             else if (d >= 0x58) { vs_top += d - 0x58; }
@@ -2397,10 +2407,12 @@ void smb3_stage_player_draw(ppc_context *ctx, uint8_t *base, uint32_t pl) {
            so the players start above their ground, not in it; across to the nearest */
         {   float raw = L.ly; L.lx = floorf(L.lx / 16.0f + 0.5f) * 16.0f; L.ly = ceilf(L.ly / 16.0f) * 16.0f; L.dy = L.ly - raw; }
         if (getenv("SMB3_STAGE_TEST_X") && getenv("SMB3_STAGE_TEST_XOFF") && col == atoi(getenv("SMB3_STAGE_TEST_X"))) WF(pl + PL_POS, px + (float)atoi(getenv("SMB3_STAGE_TEST_XOFF")));   /* (testing: that much further in the column) */
+        vs_mode = nes_ram_ptr()[SMB3_Level_FreeVertScroll]; vs_start = nes_ram_ptr()[SMB3_Vert_Scroll]; vs_on = 0;
+        for (int i = 0; i < 8; i++) { slide_start[i] = lvl_init_act && !stage_from_jct; slide_t[i] = 0; }
         L.placed = 1; music_level_placed(); pipe_exit_placed();
         { static int done; if (getenv("SMB3_TEST_PSWITCH") && !done++) { pswitch_swap(1); PS.cnt = 0x80; rt_log("smb3", "test: the P-switch on"); } }   /* (testing: a P-switch running from the start) */
         if (keep_rest) { keep_rest = 0; for (int i = 0; i < 8; i++) W32(MOD_PY_REST + 4 * (uint32_t)i, (uint32_t)kept_rest[i]); }   /* (lifted: the status bar under it) */
-        rt_log("smb3", "stage: player 1 at (%.1f, %.1f, %.1f): the SMB3 level placed at (%.1f, %.1f): start column %d, ground row %d (SMB3's start %d, %d)", px, py, pz, L.lx, L.ly, col, g, L.sx, L.sy);
+        rt_log("smb3", "stage: player 1 at (%.1f, %.1f, %.1f): the SMB3 level placed at (%.1f, %.1f): start column %d, ground row %d (SMB3's start %d, %d; scroll %02X, vertical mode %d%s)", px, py, pz, L.lx, L.ly, col, g, L.sx, L.sy, vs_start, vs_mode, slide_start[0] ? ", starts sliding" : "");
         if (getenv("SMB3_STAGE_SOLIDLOG")) { char b[900]; int k = 0;   /* (testing: walls - columns whose tile above the ground is solid) */
             for (int c = 0; c < L.w && k < 880; c++) for (int r = 1; r < LH; r++) if (tile_class(L.tile[r * L.w + c]) == 2 && tile_class(L.tile[(r - 1) * L.w + c]) != 2 && r < LH - 2) { k += snprintf(b + k, sizeof b - k, " %d:%d", c, r); break; }
             rt_log("smb3", "solid tops (column:row):%s", b); }
@@ -2419,9 +2431,31 @@ void smb3_stage_player_draw(ppc_context *ctx, uint8_t *base, uint32_t pl) {
 }
 
 /* from dAcPy_c::executeMain (rt_retro.c): a player ran this frame */
+/* LEVEL4_INITACT_SLIDE (1-5): SMB3's LevelInit_StartSliding sets Player_Slide unless the suit can't
+   slide (PowerUp_Ability bit 1: the Frog and Hammer suits). Here an NSMBW character takes NSMBW's
+   own slide (setSlipAction, vtable +920) as it first lands, if that's on a slope (isSlipSaka);
+   on flat ground, or 10 s on, it's dropped. The Retro characters: their own games' - SMB1 Mario
+   can't slide, SMB3 Mario's isn't built (#75) */
+#define PL_VT_SET_SLIP_ACTION 920
+#define A_IS_SLIP_SAKA        0x8004B1C0u
+static void slide_start_frame(uint32_t pl, int n) {
+    if (!slide_start[n]) return;
+    if (++slide_t[n] > 600) { slide_start[n] = 0; return; }
+    if (!(R32(pl + PL_BG_CROSS1) & 1)) return;                          /* (in the air yet) */
+    int retro_is_player(uint32_t pl);
+    if (retro_is_player(pl) || R32(pl + PL_MODE) == PU_FROG) { slide_start[n] = 0; return; }
+    if (!gcall(blk_ctx, blk_base, A_IS_SLIP_SAKA, 1, pl)) {             /* (the slope's flags can come a few frames after the landing) */
+        if (++slide_start[n] > 12) { slide_start[n] = 0; rt_log("smb3", "player %d: the level starts sliding - landed on flat ground", n + 1); }
+        return;
+    }
+    slide_start[n] = 0;
+    gcall(blk_ctx, blk_base, R32(R32(pl + 96) + PL_VT_SET_SLIP_ACTION), 1, pl);
+    rt_log("smb3", "player %d: the level starts sliding (NSMBW's slide)", n + 1);
+}
 void smb3_stage_player_exec(uint32_t pl) {
     extern uint64_t g_frames_presented;
     if (smb3_stage_on()) objs_exec_frame = g_frames_presented;
+    if (smb3_stage_on() && !map_on() && L.placed) { int n = (int8_t)R8(pl + PL_PLR_NO); if (n >= 0 && n < 8) slide_start_frame(pl, n); }
     if (smb3_stage_on() && !map_on() && L.placed) { int n = (int8_t)R8(pl + PL_PLR_NO); if (n >= 0 && n < 8) pipe_player_exec(pl, n); }
     if (smb3_stage_on() && !map_on() && th_halted()) { W16(pl + PL_KEY + 4, 0); W16(pl + PL_KEY + 6, 0); }   /* (a Toad House: Player_HaltTick - no buttons yet) */
     if (smb3_stage_on() && !map_on() && note_bouncing((int8_t)R8(pl + PL_PLR_NO))) {   /* (on a note block's bounce: no jump of NSMBW's own - its press makes the high launch) */
