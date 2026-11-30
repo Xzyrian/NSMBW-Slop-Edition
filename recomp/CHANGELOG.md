@@ -6,6 +6,19 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (174) - Claude (instance 2): SMB3 - Piranha fireballs, hammers and boomerangs miss hidden players (#62)
+
+SObj_PlayerCollide (prg007, PRG007_B805) leaves out a Player behind the scenery (Player_Behind_En).
+`fires_frame` (smb3_stage_enemies.inc: the Piranhas' fireballs) and the brothers' projectiles
+(smb3_stage_battle.inc: hammers, boomerangs) only checked `pp[n].on` and the star; now, as
+`hit_players` and the Micro-Goombas, they skip a player behind the white blocks (`wb_hidden`) or in
+a pipe (`pipe_hidden`).
+- Built; not run in a test (it needs a Piranha or a brother firing at a hidden player).
+- Not done: SMB3 also leaves out a Player off the screen (Player_OffScreen) - NSMBW's own
+  setDamage decides there.
+
+---
+
 ## 2026-11-29 (173) - Claude (instance 2): SMB3 Mario slides down slopes (#75)
 
 SMB3's slide, ported into smb3_physics.c (`Player_Slide` in smb3_player):

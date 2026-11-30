@@ -540,7 +540,7 @@ static void fires_frame(float cam_l, float cam_r) {
         if (fire[k].x < cam_l - 16 || fire[k].x > cam_r + 16 || fire[k].y < -32 || fire[k].y > LH * 16 + 16) { fire[k].on = 0; continue; }
         if (!((k + counter1) & 1)) continue;
         for (int n = 0; n < 8; n++) {
-            if (!pp[n].on || pp[n].star) continue;
+            if (!pp[n].on || pp[n].star || wb_hidden(n) || pipe_hidden(n)) continue;   /* (SObj_PlayerCollide: not a Player behind the scenery, Player_Behind_En; not one in a pipe - issue #62) */
             int dy = fire[k].y + 8 - pp[n].y - (pp[n].small ? 18 : 10), dx = fire[k].x + 6 - pp[n].x;
             if (dy >= 0 && dy < (pp[n].small ? 0x10 : 0x16) && dx >= 0 && dx < 16) pl_hurt(n);
         }

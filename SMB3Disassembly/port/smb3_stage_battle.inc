@@ -270,7 +270,7 @@ static void hams_frame(float cam_l, float cam_r) {
     collide:
         if (!((k + counter1) & 1)) continue;                             /* SObj_PlayerCollide */
         for (int n = 0; n < 8; n++) {
-            if (!pp[n].on || pp[n].star) continue;
+            if (!pp[n].on || pp[n].star || wb_hidden(n) || pipe_hidden(n)) continue;   /* (SObj_PlayerCollide: not a Player behind the scenery, Player_Behind_En; not one in a pipe - issue #62) */
             int dy = ham[k].y + 8 - pp[n].y - (pp[n].small ? 18 : 10), dx = ham[k].x + 6 - pp[n].x;
             if (dy >= 0 && dy < (pp[n].small ? 0x10 : 0x16) && dx >= 0 && dx < 16) pl_hurt(n);
         }
