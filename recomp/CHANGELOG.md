@@ -6,6 +6,33 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (189) - Claude (instance 2): multiplayer - players 2-8 start on spots of their own in SMB3 levels
+
+User: spawning placements for multiplayer. NSMBW stands players 2-8 at its own offsets from player 1
+and the SMB3 level was placed by player 1 alone, so they stood wherever that put them - in 1-4
+(start column 2) players 2 and 3 began past the level's left edge and fell (the user's log). Now
+`spawn_spots` (smb3_stage.c), as the level is placed: each player gets a column of its own near
+player 1's - behind first (-1, -2, then +1, -3, +2, ...), as SMB3's levels go right - with a floor
+within 2 rows of player 1's ground (not spikes) and 2 clear tiles above it; none left: player 1's
+spot. Each is put there (mPos and mLastPos) as it's first lifted onto the level. Not after a pipe:
+everyone comes out of the pipe (smb3_stage_pipes.inc `pipe_exit_on`); through a door they take the
+spots about the door. Testing: SMB3_STAGE_TEST_PLAYERS=n (the first n players entered).
+Tested (headless, 1-4 with 2 players): player 2 at column 1 on the starting ledge beside Mario.
+
+---
+
+## 2026-11-30 (188) - Claude (instance 2): 1-4 froze (the platforms' quad count)
+
+User: 1-4 glitched, went black and the picture froze (multiplayer a little later). The log: "[gx]
+unknown FIFO opcode 3F" right after the platforms ($36) spawned. `plat_draw` draws its 6 pieces but
+told the overlay OBJ_QUADS - 6 once, raised to 8 for blocks of ice (CHANGELOG 153) - so each platform
+drew 2 quads fewer than counted and the GPU stream went wrong (every level with these platforms:
+1-4, 1-6, ...). Now `used = 6` (a frozen one 6 + 2). Tested (headless, 1-4, 2 players, walking on to
+the platforms): no FIFO errors, the platforms drawn.
+(The remote close from 187 worked on the user's PC: both remotes "is off".)
+
+---
+
 ## 2026-11-30 (187) - Claude (instance 2): Wii Remotes as players 2-4 can join and choose at the character select; remotes off when the console closes
 
 User: players 2+ on Wii Remotes could do nothing at the multiplayer character select (only player

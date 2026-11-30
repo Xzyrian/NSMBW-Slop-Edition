@@ -38,6 +38,7 @@ static struct { int jct, got, dir, x, y, big; } jx;
 /* the players coming out of it (NSMBW's own: daPlBase_c's DemoInDokanU / D / R / L) - dir as jp's
    (the side of the pipe its body is on: 0 below the mouth, 1 above, 2 to its right, 3 to its left) */
 static struct { int on, dir, lc, row; float sx, sy, ex, ey; int st[8], t[8]; } px;
+static int pipe_exit_on(void) { return px.on; }   /* (the players come out of a pipe: smb3_stage.c leaves their places to it) */
 static void pipes_reset(void) { memset(&jp, 0, sizeof jp); memset(&px, 0, sizeof px); }
 /* TILE3_PIPETB5_L/R ($BD/$BE, "exit to common end area": 1-5's end pipe) are pipes only in the
    tilesets whose PipeTile_EnableByTileset (prg008) has bit 7: Hills, the pipe maze, Giant, Sky,

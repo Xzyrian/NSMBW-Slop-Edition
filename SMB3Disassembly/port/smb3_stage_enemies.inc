@@ -879,8 +879,9 @@ static int goal_card(obj_t *o, int self) {      /* 1: the level starts over (sto
       one before it), one at the Player's head or under either foot - Player_GetHurt (here
       NSMBW's damage: its own flashing, a power-down, death). Each player; not a star, not one
       flashing. A spike ceiling's rows above the floor line where they're drawn. -- */
+static const uint8_t SpikesEnable[14] = {0xFF, 0xE3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0D, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+static int is_spike_tile(int t) { int ti = nes_ram_ptr()[SMB3_Level_TilesetIdx]; return t >= 0 && ti < 14 && SpikesEnable[ti] != 0xFF && (uint8_t)(SpikesEnable[ti] - t) < 2; }
 static void spikes_frame(void) {
-    static const uint8_t SpikesEnable[14] = {0xFF, 0xE3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0D, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     int ti = nes_ram_ptr()[SMB3_Level_TilesetIdx];
     if (ti >= 14 || SpikesEnable[ti] == 0xFF) return;
     int ash = as_spike_shift();
@@ -891,7 +892,7 @@ static void spikes_frame(void) {
         for (int k = 0; k < 3; k++) {
             int y = py[k]; if (ash && y < AS_SPLIT) y -= ash;
             int t = obj_tile(px[k], y);
-            if (t < 0 || (uint8_t)(SpikesEnable[ti] - t) >= 2) continue;
+            if (!is_spike_tile(t)) continue;
             rt_log("smb3", "spikes: player %d - tile %02X at its %s", n + 1, t, k ? "feet" : "head");
             pl_hurt(n);
             break;
@@ -1426,7 +1427,7 @@ static void objs_draw(float z_all) {
         }
         if (frozen) { o->state = o->ice_prev; if (o->ice < 0x40 && !o->ice_thrown && ((o->ice >> 1) & 1)) x--; }   /* (the shake before it's free) */
         #define EQ(...) do { eh_quad(__VA_ARGS__); used++; } while (0)
-        if (obj_platform(o->id)) { plat_draw(o, z); used = OBJ_QUADS; }
+        if (obj_platform(o->id)) { plat_draw(o, z); used = 6; }   /* (its 6 pieces - not OBJ_QUADS: that grew to 8 for the ice, CHANGELOG 153, and the 2 short corrupted the GPU stream - 1-4 froze) */
         else if (o->id == OBJ_TOAD) { toad_draw(o, z); used = 4; }
         else if (o->id == OBJ_TREASUREBOX) { box_draw(o, z); used = 2; }
         else if (o->id == OBJ_PODOBOO) { podoboo_draw(o, x, z); used = 2; }

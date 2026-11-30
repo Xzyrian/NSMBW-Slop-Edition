@@ -194,6 +194,14 @@ static void quad(float x0, float y0, float x1, float y1, float z, float u0, floa
 #define SB_W 256
 #define SB_LIFT 48.0f                            /* (the level and players this much higher: the bar's height, so it hides nothing) */
 static int lifted[8];
+/* players 2-8 where they start (spawn_spots): NSMBW stands them at its own offsets from player 1 and
+   the SMB3 level is placed by player 1 alone - so they stood wherever that put them: past the left
+   edge (1-4 starts at column 2 - they fell), in walls. Each gets a column of its own near player 1
+   with a floor near player 1's height and room above it; none - player 1's own. Not out of a pipe
+   (smb3_stage_pipes.inc brings every player out of it) */
+static int spawn_col[8], spawn_g[8], spawn_on;
+static void spawn_spots(int col, int g);
+static float spawn_p1x, spawn_p1y;              /* (player 1's place as the level was placed, before the lift) */
 #define SB_H 48
 #define SMB3_SCREEN_H 240.0f                    /* (SMB3's screen: 240 lines, the bar's 48 included - the camera shows exactly that) */
 static struct {
@@ -437,7 +445,7 @@ static int level_load(void) {
 static void player_scale(int on);
 static void blocks_reset(void);
 static int wb_hidden(int n);                     /* (a player behind the scenes - the white blocks) */
-static int pipe_open_cell(int tx, int ty), pipe_hidden(int n); static void pipe_exit_placed(void);   /* (smb3_stage_pipes.inc) */
+static int pipe_open_cell(int tx, int ty), pipe_hidden(int n), pipe_exit_on(void); static void pipe_exit_placed(void);   /* (smb3_stage_pipes.inc) */
 static int pswitch_left(void); static void pswitch_resume(int cnt);
 static void pipe_frame(uint32_t pl, int n, int big, float px, float py, float h), pipe_player_exec(uint32_t pl, int n), pipes_reset(void);
 int retro_is_player(uint32_t pl);               /* rt_retro.c */
@@ -505,6 +513,7 @@ static int stage_start_game(ppc_context *ctx, uint8_t *base) {
     uint32_t info = R32(G_DINFO); int n = 0;
     for (int i = 0; i < 8; i++) {
         uint32_t st = R32(info + (i >= 4 ? 1992 : 0) + 900 + 4 * (uint32_t)i);
+        if (getenv("SMB3_STAGE_TEST_PLAYERS") && i < atoi(getenv("SMB3_STAGE_TEST_PLAYERS"))) st = 3;   /* (testing: that many players) */
         int on = st == 3;
         W32(WP_ENTRY_TABLE + 4 * (uint32_t)i, (uint32_t)on);
         if (on) { uint32_t k = R32(WP_ACTIVE_TABLE + 4 * (uint32_t)i); if (k < 8 && !keep_modes) W32(WP_SCENE_TABLE + 4 * k, 0); n++; }   /* (small - not after a pipe / door: keep_modes) */
@@ -1498,6 +1507,24 @@ static uint8_t slide_start[8]; static int slide_t[8];   /* (the level starts sli
 static float vs_top;                             /* (smb3_stage_camera: the view's top, level pixels - SMB3's Vert_Scroll) */
 static int test_put;                             /* (testing: SMB3_STAGE_TEST_PUT applied to this placement) */
 #include "smb3_stage_enemies.inc"
+
+/* players 2-8's starting spots (see spawn_col): a column of its own near player 1's, behind it first
+   (SMB3's levels go right), a floor within 2 rows of player 1's - not spikes - with 2 clear tiles
+   above it; none: player 1's spot */
+static int spawn_ok(int c, int g) {
+    if (c < 0 || c >= L.w || g < 2 || g >= LH) return 0;
+    uint8_t t = L.tile[g * L.w + c];
+    return tile_class(t) != 0 && !is_spike_tile(t) && tile_class(L.tile[(g - 1) * L.w + c]) == 0 && tile_class(L.tile[(g - 2) * L.w + c]) == 0;
+}
+static void spawn_spots(int col, int g) {
+    static const int order[] = {-1, -2, 1, -3, 2, -4, 3, 4, -5, 5, 6, 7};
+    static const int dgs[] = {0, -1, 1, -2, 2};
+    for (int n = 0; n < 8; n++) { spawn_col[n] = col; spawn_g[n] = g; }
+    int n = 1;
+    for (int k = 0; n < 8 && k < (int)(sizeof order / sizeof *order); k++)
+        for (int j = 0; j < 5; j++) if (spawn_ok(col + order[k], g + dgs[j])) { spawn_col[n] = col + order[k]; spawn_g[n] = g + dgs[j]; n++; break; }
+    spawn_on = 1;
+}
 static void sb_frame(void);
 static void abilities(ppc_context *ctx, uint8_t *base, uint32_t pl, int n, int big) {
     sb_frame();
@@ -2425,7 +2452,16 @@ void smb3_stage_player_draw(ppc_context *ctx, uint8_t *base, uint32_t pl) {
     }
     {   /* each player, the first time it's drawn on the placed level: up onto it (SB_LIFT) */
         int n = (int8_t)R8(pl + PL_PLR_NO);
-        if (L.placed && n >= 0 && n < 8 && !lifted[n]) { lifted[n] = 1; WF(pl + PL_POS + 4, RF(pl + PL_POS + 4) + SB_LIFT - L.dy); if (test_put) WF(pl + 0xB8 + 4, RF(pl + PL_POS + 4)); }   /* (testing: mLastPos too - the move isn't swept from where it was) */   /* (- dy: on their ground, not above it - the grid's offset) */
+        if (L.placed && n >= 0 && n < 8 && !lifted[n]) {
+            lifted[n] = 1;
+            if (n > 0 && spawn_on && !pipe_exit_on()) {                           /* (players 2-8: their own spot near player 1 - spawn_spots) */
+                float x = spawn_p1x + (spawn_col[n] - spawn_col[0]) * 16.0f, y = spawn_p1y + SB_LIFT - L.dy - (spawn_g[n] - spawn_g[0]) * 16.0f;
+                WF(pl + PL_POS, x); WF(pl + PL_POS + 4, y); WF(pl + 0xB8, x); WF(pl + 0xB8 + 4, y);   /* (mPos, mLastPos: not swept from where it stood) */
+                W32(pl + PL_SPEED, 0); W32(pl + PL_SPEED + 4, 0);
+                rt_log("smb3", "stage: player %d starts at column %d, ground row %d", n + 1, spawn_col[n], spawn_g[n]);
+            } else WF(pl + PL_POS + 4, RF(pl + PL_POS + 4) + SB_LIFT - L.dy);
+            if (test_put) WF(pl + 0xB8 + 4, RF(pl + PL_POS + 4));
+        }   /* (testing: mLastPos too - the move isn't swept from where it was) */   /* (- dy: on their ground, not above it - the grid's offset) */
     }
     if (getenv("SMB3_STAGE_CAMLOG") && L.placed && (int8_t)R8(pl + PL_PLR_NO) == 0) {   /* (testing: the screen against the level) */
         static int k; uint32_t bg = R32(BG_PARAM_P);
@@ -2465,6 +2501,7 @@ void smb3_stage_player_draw(ppc_context *ctx, uint8_t *base, uint32_t pl) {
         if (test_put) { float y = -(L.ly + atoi(getenv("SMB3_STAGE_TEST_PUT")) * 16 + SB_LIFT); WF(pl + PL_POS + 4, y); WF(pl + 0xB8 + 4, y); }   /* (testing: the level placed as usual, the player then put standing on that row - TEST_ROW moves the level instead) */
         vs_mode = nes_ram_ptr()[SMB3_Level_FreeVertScroll]; vs_start = nes_ram_ptr()[SMB3_Vert_Scroll]; vs_on = 0;
         for (int i = 0; i < 8; i++) { slide_start[i] = lvl_init_act && !stage_from_jct; slide_t[i] = 0; }
+        spawn_spots(col, g); spawn_p1x = px; spawn_p1y = py;
         L.placed = 1; music_level_placed(); pipe_exit_placed();
         { static int done; if (getenv("SMB3_TEST_PSWITCH") && !done++) { pswitch_swap(1); PS.cnt = 0x80; rt_log("smb3", "test: the P-switch on"); } }   /* (testing: a P-switch running from the start) */
         if (keep_rest) { keep_rest = 0; for (int i = 0; i < 8; i++) W32(MOD_PY_REST + 4 * (uint32_t)i, (uint32_t)kept_rest[i]); }   /* (lifted: the status bar under it) */
