@@ -37,6 +37,7 @@ Performance (CHANGELOG 193):
   `NOHASH=1` (hashing takes ~60% of the time: leave it off for timings). `NSMBW_PROFILE=1` adds
   `<out>.prof`; `python3 prof.py <binary> <out>.prof` lists it by function. The `[frametime]` lines
   (every 10 s: average / p99 / worst) and `[perf]` lines (every 300 frames) are the timings.
+- `RENDER=gl SCALE=1` (bench.sh): the GL renderer on Mesa's llvmpipe (EGL, no display) at 1x.
 - `callers_shim.c`: who calls getenv / recvfrom so often (LD_PRELOAD).
 - Build with the Windows build's flags for profiling: `build_rt.sh` with
   `-O2 -march=x86_64_v3 -ffp-contract=off` (zig spells it x86_64_v3) into another object dir.

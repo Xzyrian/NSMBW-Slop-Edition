@@ -6,6 +6,25 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (198) - Claude (cloud, branch perf/cloud-optimization): GPU read-backs in the frame-time log
+
+Looking for hitch sources in the GL renderer (the cloud has Mesa's llvmpipe through EGL - the
+Linux build already used it; `RENDER=gl SCALE=1` in tools/cloud/bench.sh): each glReadPixels makes
+the CPU wait until the GPU has finished everything queued, so a read-back mid-frame is a likely
+hitch on a real GPU.
+- `g_gl_readbacks` counts them; the frame-time log's slow-frame lines say how many each frame had
+  ("efb copies X (GPU read-backs N)"). On Windows (the picture shown straight from the GPU) a
+  normal frame has none.
+- The one read-back path in normal play: an EFB copy into a texture at another stride (animated
+  tiles copied into the tileset) when the tileset isn't on the GPU yet. Logged (the first 12;
+  RT_READBACK_LOG=1 all). Seen in the cloud: 6 of them (32x32 RGB5A3 into the 1024-wide tileset)
+  in one frame at each level start (frames 665 and 1960 of x_mixed in 1-1), none during play -
+  so a short stall when a level starts, not during play. Left as it is.
+llvmpipe itself is too slow to say anything about the GPU side (most of its time is its own
+rasterizing); the CPU side of GL drawing (gl_draw: batching, vertex transform) was ~2% there.
+
+---
+
 ## 2026-11-30 (197) - Claude (cloud, branch perf/cloud-optimization): performance, part 2 - draw timing, FIFO writes, EFB copy encoder
 
 Following 196, same benchmark (tools/cloud/bench.sh, input a, frames 3000-12000 compared):

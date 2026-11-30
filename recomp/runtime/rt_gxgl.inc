@@ -760,8 +760,10 @@ static void gl_draw(int prim, int vat, uint32_t count, const uint8_t *data) {
 }
 
 /* read an EFB rectangle into efb_rb (EFB layout, rows top-down) */
+uint32_t g_gl_readbacks;                          /* (frame-time log: each one waits for the GPU to finish) */
 static const uint32_t *gl_read_efb(int sx, int sy, int w, int h) {
     gl_flush();
+    g_gl_readbacks++;
     static uint32_t *tmp; static size_t tcap;
     int S = gl_scale; size_t sw = (size_t)w * S, sh = (size_t)h * S;
     if (sw * sh > tcap) { tcap = sw * sh; tmp = realloc(tmp, tcap * 4); }

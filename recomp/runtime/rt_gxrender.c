@@ -735,6 +735,7 @@ float g_ft_hist[256]; float g_ft_game_hist[256]; uint32_t g_ft_pos;
 static void frametime_tick(void) {
     extern uint64_t g_disc_ns, g_idle_sleep_ns;
     static int init, thr_us, unlimited; static uint64_t last, d0, c0, k0, dc0, cp0, pr0, ax0, sl0; static int logged;
+    extern uint32_t g_gl_readbacks; static uint32_t rb0;
     static uint64_t win_t0, win_n, win_over16, win_over33; static float win_ms[1024]; static int win_k;
     if (!init) {
         init = 1;
@@ -755,9 +756,9 @@ static void frametime_tick(void) {
             logged++;
             extern int smb3_active(void), smw_active(void);
             int scene = (int)R16(0x80428732u);
-            rt_log("slow", "frame %llu took %.1f ms: game %.1f, draws %.1f (texture decode %.1f, shader compile %.1f), efb copies %.1f, present %.1f, audio %.1f, disc %.1f, slept %.1f | scene %d%s",
+            rt_log("slow", "frame %llu took %.1f ms: game %.1f, draws %.1f (texture decode %.1f, shader compile %.1f), efb copies %.1f (GPU read-backs %u), present %.1f, audio %.1f, disc %.1f, slept %.1f | scene %d%s",
                    (unsigned long long)g_frames_presented, ms, game, dd / 1e6, (g_decode_ns - k0) / 1e6, (g_compile_ns - c0) / 1e6,
-                   cp / 1e6, pr / 1e6, ax / 1e6, (g_disc_ns - dc0) / 1e6, sl / 1e6, scene, smb3_active() ? " SMB3" : smw_active() ? " SMW" : "");
+                   cp / 1e6, g_gl_readbacks - rb0, pr / 1e6, ax / 1e6, (g_disc_ns - dc0) / 1e6, sl / 1e6, scene, smb3_active() ? " SMB3" : smw_active() ? " SMW" : "");
         }
         if (!win_t0) win_t0 = now;
         if (win_k < 1024) win_ms[win_k++] = (float)ms;
@@ -771,6 +772,7 @@ static void frametime_tick(void) {
             win_t0 = now; win_n = win_over16 = win_over33 = 0; win_k = 0;
         }
     }
+    rb0 = g_gl_readbacks;
     last = now; d0 = g_perf_draw_ns; c0 = g_compile_ns; k0 = g_decode_ns; dc0 = g_disc_ns; cp0 = g_perf_copy_ns; pr0 = g_perf_present_ns; ax0 = g_perf_ax_ns; sl0 = g_idle_sleep_ns;
 }
 
@@ -1437,7 +1439,10 @@ static void gx_render_efb_copy_impl(uint32_t val) {
           if (tw && stride && stride != (uint32_t)((dw + tw - 1) / tw * bpb)) {
               vw = (int)(stride / bpb) * tw;
               if (gpu_copy && !half && gl_copy_into_texture(sx, sy, w, h, dest, fmt, (int)stride)) goto copied;   /* on the GPU */
-              if (gpu_copy) { gpu_copy = 0; E = gl_read_efb(sx, sy, w, h); }
+              if (gpu_copy) {
+                  static int nlog, nlogmax = -1; if (nlogmax < 0) nlogmax = getenv("RT_READBACK_LOG") ? 1000000 : 12; if (nlog < nlogmax) { nlog++; rt_log("gl", "EFB copy %dx%d fmt %d into a texture of stride %u at %08X read back to RAM (frame %llu)%s",
+                                                                    w, h, fmt, stride, dest, (unsigned long long)g_frames_presented, half ? ", halved" : ""); }
+                  gpu_copy = 0; E = gl_read_efb(sx, sy, w, h); }
               tex_epoch++;                               /* textures containing it re-check their bytes */
           } }
         if (gpu_copy) gl_copy_to_texture(sx, sy, w, h, dest, fmt, intensity, half);

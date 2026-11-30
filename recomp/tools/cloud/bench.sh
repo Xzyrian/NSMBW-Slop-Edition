@@ -7,6 +7,7 @@ R=/tmp/benchroot.$$; rm -rf $R; mkdir -p $R
 for f in mod orig ui settings.ini wiimotes.ini profiles.json online.ini; do ln -s /home/claude/w/game/$f $R/$f 2>/dev/null; done
 rm -f $R/settings.ini; cp /home/claude/w/game/settings.ini $R/
 cp -r /home/claude/w/game/nand $R/nand
+[ -n "$SCALE" ] && sed -i "s/^render_scale = .*/render_scale = $SCALE/" $R/settings.ini
 sed -i 's/^update_check = .*/update_check = 0/; s/^discord_presence = .*/discord_presence = 0/' $R/settings.ini
 cd $R
 env NSMBW_RENDERER=${RENDER:-null} RT_DETERMINISTIC=1 RT_DET_UNPACED=1 RT_BOOT_KEYBOARD=0 RT_AUTOPRESS_FRAMES=1 RT_UPDATE=0 \
