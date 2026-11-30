@@ -6,6 +6,20 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (192) - Claude (instance 2): more than 8 players - audit and plan
+
+User: raise the player cap (online / dummies), local play stays at 8. docs/MORE_PLAYERS.md has
+the audit and the staged plan. In short: the 8 is the game's (online play is lockstep - online
+players use the game's own 8 slots); the module's source (nsmbw-project v0.6.5, cloned for
+reference) uses PLAYER_COUNT 516 times in 119 files, but rebuilding it is out (534 replaced
+functions, ~4,800 module addresses, 85 decompiled classes depend on its layout). So: global
+tables moved at link time (link_mod.py sees all 14,448 relocations), loop bounds patched,
+~30 classes' in-object arrays decompiled or guarded, and characters 8-15 as hue-shifted
+duplicates (the game keys lives / coins / entry by character, so they're needed). Target 16.
+Next: stage 1, the feasibility spike (a 9th player actor in a level).
+
+---
+
 ## 2026-11-30 (191) - Claude (instance 2): dummies tool - the port from settings.ini
 
 User: the tool doesn't connect, "using the same port between the two". The PC log had the game
