@@ -873,6 +873,31 @@ static int goal_card(obj_t *o, int self) {      /* 1: the level starts over (sto
 #include "smb3_stage_battle.inc"
 #include "smb3_stage_fortress.inc"
 #include "smb3_stage_cannon.inc"
+
+/* -- spike tiles (prg008 PRG008_BD73, Player_DoSpecialTiles): in a tileset with spikes
+      (SpikesEnable: the fortresses' $E3, the pipe maze's $0D, the desert's $7E - that tile or the
+      one before it), one at the Player's head or under either foot - Player_GetHurt (here
+      NSMBW's damage: its own flashing, a power-down, death). Each player; not a star, not one
+      flashing. A spike ceiling's rows above the floor line where they're drawn. -- */
+static void spikes_frame(void) {
+    static const uint8_t SpikesEnable[14] = {0xFF, 0xE3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0D, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    int ti = nes_ram_ptr()[SMB3_Level_TilesetIdx];
+    if (ti >= 14 || SpikesEnable[ti] == 0xFF) return;
+    int ash = as_spike_shift();
+    for (int n = 0; n < 8; n++) {
+        if (!pp[n].on || wb_hidden(n) || pipe_hidden(n) || pp[n].noharm || pp[n].star) continue;
+        box_t b = pl_box(n);
+        const int px[3] = {b.l + b.w / 2, b.l, b.l + b.w}, py[3] = {b.t - 1, pp[n].y + 33, pp[n].y + 33};   /* (Level_Tile_Head, _GndL, _GndR) */
+        for (int k = 0; k < 3; k++) {
+            int y = py[k]; if (ash && y < AS_SPLIT) y -= ash;
+            int t = obj_tile(px[k], y);
+            if (t < 0 || (uint8_t)(SpikesEnable[ti] - t) >= 2) continue;
+            rt_log("smb3", "spikes: player %d - tile %02X at its %s", n + 1, t, k ? "feet" : "head");
+            pl_hurt(n);
+            break;
+        }
+    }
+}
 #include "smb3_stage_micro.inc"
 #include "smb3_stage_autoscroll.inc"
 
@@ -1201,6 +1226,7 @@ static void objs_frame(void) {
         mgs_frame(l, r);                                                 /* (Micro-Goombas) */
         ft_frame();                                                      /* (Boom Boom's explosion stars) */
         cf_frame();                                                      /* (the cannon fires: Goomba pipes - smb3_stage_cannon.inc) */
+        spikes_frame();                                                  /* (spike tiles hurt) */
     }
     for (int n = 0; n < 8; n++) if (pp[n].on && pp[n].ground) kill_tally[n] = 0;   /* (Kill_Tally: back to 0 on the ground) */
     {   static int last[NOBJ], lid[NOBJ];             /* (the log: each slot's changes of state) */

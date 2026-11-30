@@ -6,6 +6,27 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (186) - Claude (instance 2): SMB3's spike ceiling (autoscroll kind 3) and spike tiles - World 1's tower's spike room
+
+The room behind the tower's middle door (1-FA, columns 0-29) has OBJ_AUTOSCROLL kind 3: SMB3
+scrolls the screen above a 32-pixel partition (the floor, rows 25-26) so the spiked ceiling comes
+down and goes back up. `smb3_stage_autoscroll.inc` `as_spike`: AutoScroll_SpikeCeiling -
+Level_AScrlVVel to -8 / +8 (1 every 8 ticks), AScroll_SpikeCeilVLimits ($7C / $EF; script 1 $CF),
+SND_LEVELBABOOM landing, the $20-frame shake (Level_AScrlPosV bit 0 on the timer's odd counts); a
+second OBJ_AUTOSCROLL keeps the ceiling where it is (Vert_Scroll). The camera stays; the rows above
+the floor line (level Y $190) are drawn ($EF - PosV) lower, cut off at the line, and NSMBW's
+collision asks for them there (`as_spike_shift`, `smb3_stage_unit`).
+Spike tiles: `spikes_frame` (smb3_stage_enemies.inc) - SMB3's PRG008_BD73: in a tileset with spikes
+(SpikesEnable: fortress $E2/$E3, pipe maze $0C/$0D, desert $7D/$7E) a spike tile at the head or under
+either foot hurts (NSMBW's damage); not a star or a flashing player. The port had no spike rule at all.
+Tested (headless, through the door at column 109): the ceiling down to $7C and up to $EF, drawn
+with the notch at columns 9-11; Mario outside the notch hurt by the spikes at his head each time it
+came down. `interactions/blocks.md` has the rows.
+Open: the shelter under the notch not yet tested; a player under the ceiling where there's no room
+is crushed by NSMBW (SMB3: hurt by the spikes).
+
+---
+
 ## 2026-11-30 (185) - Claude (instance 2): World 1's tower - the Warp Whistle's secret room reached (#3); a locked view follows a player above it; no objects on SMB3's map
 
 #3's treasure box was fixed in 143 but never seen in the room. Checked now (headless, 1-Fortress):

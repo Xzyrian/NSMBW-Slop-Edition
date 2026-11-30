@@ -618,6 +618,8 @@ static struct { int on; float x, y, vy; } rising[8];
 static const uint64_t UNIT_SOLID = 0x0000000100000000ull, UNIT_TOP = 0x00000020000D000Aull;   /* (low byte 0x0A: NSMBW's flat one-way top; 0-5 and 0x0B-0x12 are its slopes, 0 no top at all - SMB3_STAGE_PROBE on 1-1) */
 static int goal_runoff;                          /* (the goal's run off to the right: past the level's right end it goes on as its last column - SMB3's
                                                     Player runs out of the level there, hidden once off (issue #32 / #44); smb3_stage_enemies.inc) */
+#define AS_SPLIT 0x190                           /* (a spike ceiling's floor line: level Y - SMB3's 32-pixel partition at Vert_Scroll $EF + 160; smb3_stage_autoscroll.inc) */
+static int as_spike_shift(void);                 /* (how far the rows above it are down now) */
 int smb3_stage_unit(uint32_t x, uint32_t y, uint64_t *flags) {
     if (map_on()) return 0;                                              /* (SMB3's map: nothing to stand on - its players don't run) */
     if (!smb3_stage_on() || probe) return 0;
@@ -625,6 +627,8 @@ int smb3_stage_unit(uint32_t x, uint32_t y, uint64_t *flags) {
     if (!L.placed) return 1;
     int tx = (int)floorf(((float)(int32_t)(x & 0xFFFF) - L.lx) / 16.0f), ty = (int)floorf(((float)(int32_t)(y & 0xFFFF) - L.ly) / 16.0f);
     if (tx >= L.w && goal_runoff) tx = L.w - 1;
+    {   int ash = as_spike_shift();                                      /* (a spike ceiling: above the floor line, the rows as they're drawn - that much lower) */
+        if (ash) { float q = (float)(int32_t)(y & 0xFFFF) - L.ly; if (q < AS_SPLIT) ty = (int)floorf((q - ash) / 16.0f); } }
     if (tx < 0 || tx >= L.w) { *flags = UNIT_SOLID; return 1; }       /* (the level's ends: walls - SMB3's scroll stops there and the Player with it) */
     if (ty >= LH) return 1;
     if (ty < 0) ty = 0;                                                  /* (above the level: as its top row - walls stay walls) */
@@ -2008,12 +2012,20 @@ static void proc_draw(ppc_context *ctx, uint8_t *base) {
     extern uint64_t g_frames_presented; int af = (int)((g_frames_presented >> 3) & 3);   /* (SMB3: PT2_Anim, 8 frames each) */
     quad(L.lx - 4000, -(L.ly - 3000), L.lx + L.w * 16 + 4000, -(L.ly + LH * 16 + 3000), zs, su, sv, su, sv);
     #define SLOT_UV(sl, u0, v0) float u0 = ((sl) % 16) * 16 / 256.0f, v0 = ((sl) / 16) * 16 / (float)tex_h
+    int ash = as_spike_shift();                                         /* (a spike ceiling: the rows above the floor line drawn lower, cut off at it - smb3_stage_autoscroll.inc) */
     for (int r = 0; r < LH; r++) for (int c = 0; c < L.w; c++) {
         uint8_t t = L.tile[r * L.w + c];
         float x0 = L.lx + (float)(c * 16), y0 = -(L.ly + (float)(r * 16)), x1 = L.lx + (float)(c * 16 + 16), y1 = -(L.ly + (float)(r * 16 + 16));   /* (shared edges computed alike: no hairline gaps) */
         int sl = af && anim_slot[t] >= 0 ? anim_slot[t] + af - 1 : t;
         SLOT_UV(sl, u0, v0);
-        quad(x0, y0, x1, y1, zt, u0, v0, u0 + 16 / 256.0f, v0 + 16 / (float)tex_h);
+        float v1 = v0 + 16 / (float)tex_h;
+        if (ash && r * 16 < AS_SPLIT) {
+            int top = r * 16 + ash, bot = top + 16;
+            if (top >= AS_SPLIT) bot = top;                                 /* (under the line: hidden - the quad still counts) */
+            else if (bot > AS_SPLIT) { v1 = v0 + (AS_SPLIT - top) / (float)tex_h; bot = AS_SPLIT; }
+            y0 = -(L.ly + (float)top); y1 = -(L.ly + (float)bot);
+        }
+        quad(x0, y0, x1, y1, zt, u0, v0, u0 + 16 / 256.0f, v1);
     }
     for (int i = 0; i < NBUMP; i++) if (bumps[i].on) {                   /* the bouncing block (BounceBlock_Update: drawn as a sprite) */
         uint8_t t = bumps[i].shown; int sl = af && anim_slot[t] >= 0 ? anim_slot[t] + af - 1 : t;
