@@ -11,23 +11,41 @@
  *    falling; Object_ShakeAndDrawMirrored (ObjP9E: $8D, $8F, $B5 - bank $12 as PatTable_BankSel+4,
  *    OPTS_SETPT5; PAL1). Player_HitEnemy with OA3_NOTSTOMPABLE: touching it hurts. OAT_FIREIMMUNITY
  *    (a fireball poofs on it), OA3_TAILATKIMMUNE. Not done: Podoboo_Splash (the lava's splash).
+ *  - Rotodisc (prg003 ObjInit_RotoDiscDualCW / CCW, ObjNorm_RotoDisc, RotoDiscSpin): its column and
+ *    row are the middle it circles. It starts $30 to the left, X velocity 0, Y velocity -$28 (the
+ *    clockwise one; Y + 3) or +$28 (the other; Y - 2). Var4 6: each frame both velocities applied
+ *    (no limit), and every other frame each moves 2 towards its target (+$28 or -$28, the read
+ *    past RotoDisc_VelLimits into PRG003_B9C6), the target turning round as it's reached - a
+ *    circle about 50 pixels out. Frame 0 / 1 each tick ($99 $9B / $9D $9F, bank $12 as +4), its
+ *    palette cycling (Objects_ColorCycle = Counter_1 / 4: palette (that - 1) & 3 each frame).
+ *    OA3_NOTSTOMPABLE (touching it hurts), OAT_WEAPONIMMUNITY (fireballs go through),
+ *    OAT_HITNOTKILL (a shell doesn't kill it), OA3_TAILATKIMMUNE.
  */
 
 #define OBJ_PODOBOO       0x9E
-static int obj_fortress(int id) { return id == OBJ_PODOBOO; }
-static int obj_notstompable(int id) { return id == OBJ_PODOBOO; }   /* (OA3_NOTSTOMPABLE: a stomp hurts) */
-static int obj_tailimmune(int id) { return id == OBJ_PODOBOO; }     /* (OA3_TAILATKIMMUNE) */
-static int obj_fireimmune(int id) { return id == OBJ_PODOBOO; }     /* (OAT_FIREIMMUNITY: the fireball poofs on it) */
+#define OBJ_ROTODISC_CW   0x5A
+#define OBJ_ROTODISC_CCW  0x5B
+static int obj_rotodisc(int id) { return id == OBJ_ROTODISC_CW || id == OBJ_ROTODISC_CCW; }
+static int obj_fortress(int id) { return id == OBJ_PODOBOO || obj_rotodisc(id); }
+static int obj_notstompable(int id) { return id == OBJ_PODOBOO || obj_rotodisc(id); }   /* (OA3_NOTSTOMPABLE: a stomp hurts) */
+static int obj_tailimmune(int id) { return id == OBJ_PODOBOO || obj_rotodisc(id); }     /* (OA3_TAILATKIMMUNE) */
+static int obj_fireimmune(int id) { return id == OBJ_PODOBOO; }                         /* (OAT_FIREIMMUNITY: the fireball poofs on it) */
+static int obj_weaponimmune(int id) { return obj_rotodisc(id); }                        /* (OAT_WEAPONIMMUNITY: fireballs go through it) */
+static int obj_hitnotkill(int id) { return obj_rotodisc(id); }                          /* (OAT_HITNOTKILL: a shell doesn't kill it) */
 
 /* -- the pictures: 8 x 16 halves, made at level load when the level has these objects -- */
-static const uint8_t FT_PAT[]  = {0x8D, 0x8F, 0xB5};                 /* the Podoboo (ObjP9E) */
-static const uint8_t FT_PAL[]  = {1, 1, 1};
-static const uint8_t FT_BANK[] = {0x12, 0x12, 0x12};                 /* (PatTable_BankSel+4 as the object sets it: ObjectGroup_PatTableSel's OPTS_SETPT5 | bank) */
+/* (pattern, palette, the bank for $80-$BF - PatTable_BankSel+4, OPTS_SETPT5 - and for $C0-$FF -
+   +5, OPTS_SETPT6 -, as the object sets them; 0: the level's) */
+static const uint8_t FT_PAT[]  = {0x8D, 0x8F, 0xB5,                                              /* the Podoboo (ObjP9E), PAL1 */
+                                  0x99, 0x9B, 0x9D, 0x9F, 0x99, 0x9B, 0x9D, 0x9F, 0x99, 0x9B, 0x9D, 0x9F, 0x99, 0x9B, 0x9D, 0x9F};   /* the Rotodisc (ObjP5A), each palette */
+static const uint8_t FT_PAL[]  = {1, 1, 1,  0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3};
+static const uint8_t FT_BANK[] = {0x12, 0x12, 0x12,  0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12};
+static const uint8_t FT_BANK5[sizeof FT_PAT] = {0};
 #define NFT ((int)sizeof FT_PAT)
 static int ft_slot0 = -1;
 static int ft_of(uint8_t pat, int pal) { for (int i = 0; i < NFT; i++) if (FT_PAT[i] == pat && FT_PAL[i] == pal) return i; return -1; }
 static int ft_level_has(const uint8_t *wram) {
-    return list_has(wram, OBJ_PODOBOO) || (getenv("SMB3_STAGE_TEST_OBJ") && obj_fortress((int)strtol(getenv("SMB3_STAGE_TEST_OBJ"), NULL, 16)));
+    return list_has(wram, OBJ_PODOBOO) || list_has(wram, OBJ_ROTODISC_CW) || list_has(wram, OBJ_ROTODISC_CCW) || (getenv("SMB3_STAGE_TEST_OBJ") && obj_fortress((int)strtol(getenv("SMB3_STAGE_TEST_OBJ"), NULL, 16)));
 }
 static void ft_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram, const uint8_t *wram) {
     ft_slot0 = -1;
@@ -39,7 +57,7 @@ static void ft_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_
         for (int y = 0; y < 16; y++) {
             uint16_t a = (uint16_t)((n & 1) * 0x1000 + ((n & 0xFE) + (y >> 3)) * 16 + (y & 7));
             int bi = a >= 0x1000 ? (a - 0x1000) >> 10 : -1;
-            uint8_t bank = bi < 0 ? (uint8_t)((ram[0x719 + (a >> 11)] & 0xFE) | ((a >> 10) & 1)) : bi == 2 ? FT_BANK[f] : ram[0x71B + bi];
+            uint8_t bank = bi < 0 ? (uint8_t)((ram[0x719 + (a >> 11)] & 0xFE) | ((a >> 10) & 1)) : bi == 2 && FT_BANK[f] ? FT_BANK[f] : bi == 3 && FT_BANK5[f] ? FT_BANK5[f] : ram[0x71B + bi];
             const uint8_t *c = chr + (size_t)(bank % nchr) * 0x400 + (a & 0x3FF);
             for (int x = 0; x < 8; x++) {
                 int p = ((c[0] >> (7 - x)) & 1) | (((c[8] >> (7 - x)) & 1) << 1);
@@ -91,4 +109,29 @@ static void podoboo_draw(const obj_t *o, int x, float z) {           /* Object_S
     if (o->timer) { quad(0, 0, 0, 0, 0, 0, 0, 0, 0); quad(0, 0, 0, 0, 0, 0, 0, 0, 0); return; }
     int vf = (o->flip & SPR_VFLIP) != 0; uint8_t p = pat[o->frame % 3];
     ft_quad(p, 1, x, o->y, 0, vf, z); ft_quad(p, 1, x + 8, o->y, 1, vf, z);
+}
+
+/* -- the Rotodisc -- */
+static void rotodisc_init(obj_t *o) {             /* ObjInit_RotoDiscDualCW / CCW */
+    int cw = o->id == OBJ_ROTODISC_CW, dy = cw ? 3 : -2;
+    o->yvel = cw ? -0x28 : 0x28; o->xvel = 0; o->xfrac = o->yfrac = 0;
+    o->x -= 0x30; o->y += dy;
+    o->var1 = 0; o->var2 = 0; o->var3 = 0;        /* (var1 / var2: Objects_TargetingXVal / YVal) */
+    o->pal = 1;
+}
+static void rotodisc_axis(int *v, int *targ) {    /* (RotoDiscSpin with Var4 6: RotoDisc_VelLimits / VelAccels at 8 + the target) */
+    static const int lim[2] = {0x28, -0x28}, acc[2] = {2, -2};
+    int i = *targ & 1;
+    if (*v == lim[i]) { *targ ^= 1; i ^= 1; }
+    *v += acc[i];
+}
+static void norm_rotodisc(obj_t *o) {
+    apply_xvel(o); apply_yvel(o);                                       /* (Object_ApplyXVel, Object_ApplyYVel_NoLimit) */
+    if (!(++o->var3 & 1)) { rotodisc_axis(&o->xvel, &o->var1); rotodisc_axis(&o->yvel, &o->var2); }
+    hit_players(o);                                                     /* (Player_HitEnemy: OA3_NOTSTOMPABLE) */
+    o->frame = counter1 & 1;
+}
+static void rotodisc_draw(const obj_t *o, int x, float z) {           /* Object_ShakeAndDraw (2 quads): its palette by the colour cycle */
+    int pal = ((counter1 >> 2) - 1) & 3; const uint8_t *p = o->frame ? (const uint8_t[]){0x9D, 0x9F} : (const uint8_t[]){0x99, 0x9B};
+    ft_quad(p[0], pal, x, o->y, 0, 0, z); ft_quad(p[1], pal, x + 8, o->y, 0, 0, z);
 }

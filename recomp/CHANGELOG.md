@@ -6,6 +6,26 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (180) - Claude (instance 2): SMB3 fortresses - the Rotodisc
+
+`smb3_stage_fortress.inc`: $5A (clockwise) and $5B (the other way) - prg003 ObjInit_RotoDiscDualCW
+/ CCW, ObjNorm_RotoDisc, RotoDiscSpin:
+- its column and row are the middle it circles; it starts $30 to the left, X velocity 0, Y
+  velocity -$28 (Y + 3) or +$28 (Y - 2). Each frame both velocities applied (no limit); every
+  other frame each moves 2 towards its target, +$28 or -$28 (Var4 6 reads past RotoDisc_VelLimits
+  into PRG003_B9C6: the limits $28 / $D8, the steps 2 / -2), turning round as it gets there - a
+  circle 50 pixels out.
+- frame 0 / 1 each tick ($99 $9B / $9D $9F, bank $12 as PatTable_BankSel+4); its palette cycles
+  (Objects_ColorCycle = Counter_1 / 4, the palette (that - 1) & 3) - all four palettes' halves made.
+- OA3_NOTSTOMPABLE (touching it hurts), OAT_WEAPONIMMUNITY (`obj_weaponimmune`: fireballs pass
+  through), OAT_HITNOTKILL (`obj_hitnotkill`: a kicked shell doesn't kill it), OA3_TAILATKIMMUNE.
+- The picture table (FT_*) now has each half's bank for $80-$BF and for $C0-$FF.
+- Tested (headless, 1-Fortress, SMB3_STAGE_TEST_X=60): the clockwise one round (1088-1188,
+  302-402) about its block at column 71 row 22, the other about column 56 row 21; drawn, its
+  colours cycling, about the level's pivot tile.
+
+---
+
 ## 2026-11-30 (179) - Claude (instance 2): SMB3 fortresses - the Podoboo (#6 path: World 1's tower)
 
 World 1's tower lists objects the port didn't have: Podoboos ($9E), Rotodiscs ($5A, $5B), Dry
