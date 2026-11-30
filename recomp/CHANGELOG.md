@@ -6,6 +6,34 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (187) - Claude (instance 2): Wii Remotes as players 2-4 can join and choose at the character select; remotes off when the console closes
+
+User: players 2+ on Wii Remotes could do nothing at the multiplayer character select (only player
+1 could choose, and the select wouldn't go on without the others); the remotes stayed on after
+closing the game.
+- **Cause (join):** reproduced in the cloud with a fake real remote (RT_FAKE_WM) and RT_BTN_TRACE.
+  When a remote's channel connects, WPAD starts its handshake at once: a status request, then the
+  calibration read (output 0x17). `rt_wiimote.c` attached the real remote only 20 ms after the
+  connection; until then WPAD's reports went to the emulated remote, which doesn't answer reads in
+  that time, and the attach then dropped the pending read. WPAD waited for the calibration for
+  ever: it never sent the reporting mode (0x12) - as 167's trace saw on the user's PC - and the
+  channel never became "connected" for the game, so its player had no input. Player 1 (the
+  keyboard's emulated remote) answers everything, so it worked.
+- **Fix:** `hid_output` attaches a slot's real remote on WPAD's first output report, so the whole
+  handshake goes to the real remote. Tested: the fake remote gets 0x17, answers 0x21, gets 0x12
+  (mode 31); at the character select (Multiplayer > Who's playing? P1 + the remote as guests >
+  Local) its 2 reaches player 2's input core: its card joins (Luigi, "1 Drop") and is chosen
+  (PlayerDisp), then player 1 chooses.
+- **Close:** the user's log ended without "window closed" - the process ended without the
+  window's close (the console window closed, or Windows ending it), so `wm_shutdown` never ran. Now
+  a console control handler (the console's X, Ctrl+C / Break, signing out, shutting down) and
+  WM_ENDSESSION switch the remotes off first; `wm_shutdown` logs "closing: switching the Wii
+  Remotes off" as it starts. Not testable here (no Bluetooth in the cloud).
+- Test tools: `RT_FAKE_WM_FILE=path` (rt_plat_linux.c: fake remote 0's buttons from a file),
+  tools/cloud/drive_mp_wm.py + run_mp_wm.sh (the join above).
+
+---
+
 ## 2026-11-30 (186) - Claude (instance 2): SMB3's spike ceiling (autoscroll kind 3) and spike tiles - World 1's tower's spike room
 
 The room behind the tower's middle door (1-FA, columns 0-29) has OBJ_AUTOSCROLL kind 3: SMB3

@@ -196,6 +196,8 @@ static struct { int on; uint8_t mode, cont, leds; uint8_t q[64][23]; int qn[64],
 static int fwm_n = -1;
 static void fwm_push(int i, const uint8_t *r, int n) { if (fwm[i].nq < 64) { memcpy(fwm[i].q[fwm[i].nq], r, n); fwm[i].qn[fwm[i].nq++] = n; } }
 static uint16_t fwm_buttons(int i) {
+    {   const char *fp = getenv("RT_FAKE_WM_FILE");                 /* (testing: remote 0's buttons from a file, hex, read as it changes - a driver script presses them) */
+        if (fp && i == 0) { static uint64_t fr = ~0ull; static uint16_t fb; if (fr != g_frames_presented) { fr = g_frames_presented; FILE *f = fopen(fp, "r"); unsigned v = 0; if (f) { if (fscanf(f, "%x", &v) != 1) v = 0; fclose(f); } fb = (uint16_t)v; } return fb; } }
     const char *sp = getenv("RT_FAKE_WM_SCRIPT"); if (!sp) return 0;
     uint16_t b = 0; const char *p = sp;
     while (*p) {

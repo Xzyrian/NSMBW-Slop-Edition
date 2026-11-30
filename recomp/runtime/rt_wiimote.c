@@ -155,6 +155,13 @@ static void hid_output(wm_t *w, const uint8_t *d, int len) {     /* d[0] = repor
     uint8_t id = d[0];
     {   static int tr = -1; if (tr < 0) tr = getenv("RT_BTN_TRACE") != NULL;   /* (what the game sends each remote: all but rumble) */
         if (tr && id != 0x10) rt_log("wm", "remote %d: game sends %02X %02X %02X%s (frame %llu)", w->idx, id, d[1], len > 2 ? d[2] : 0, w->dev >= 0 ? " -> real" : "", (unsigned long long)g_frames_presented); }
+    /* a real remote in this slot not attached yet: attach it now. WPAD starts its handshake the
+       moment the channel connects - a status request, then the calibration read (0x17) - and
+       that went to the emulated remote, which answers reads only after the 20 ms the attach
+       waited; the attach then dropped the read. WPAD waited on it for ever: no reporting mode
+       (0x12), the channel never "connected" for the game - players 2-4 on real remotes couldn't
+       join the character select. Now the whole handshake goes to the real remote. */
+    if (w->dev < 0) { int dev = remotes_slot_dev(w->idx); if (dev >= 0) real_attach(w, dev); }
     int ack = d[1] & 0x02;
     if (id == 0x11 || id == 0x12 || id == 0x13 || id == 0x14 || id == 0x19 || id == 0x1A) { memcpy(w->saved_out[id], d, len > 23 ? 23 : len); w->saved_len[id] = len > 23 ? 23 : len; }
     switch (id) {                                           /* our view of the state (keyboard / emulation) */

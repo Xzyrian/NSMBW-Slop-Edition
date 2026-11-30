@@ -76,8 +76,10 @@ static void picture_rect(int cw, int ch, int *x, int *y, int *w, int *h) {
     *x = (cw - pw) / 2; *y = (ch - ph) / 2; *w = pw; *h = ph;
 }
 
+static void wm_shutdown(void);
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+    case WM_ENDSESSION: if (wp) { rt_log("win", "Windows is signing out / shutting down"); wm_shutdown(); } return 0;   /* (the remotes off: the process ends without our close) */
     case WM_CLOSE: quit_requested = 1; DestroyWindow(h); return 0;
     case WM_DESTROY: PostQuitMessage(0); return 0;
     case WM_SYSKEYDOWN: if (wp == VK_RETURN) { set_fullscreen(!fullscreen); return 0; } break;   /* Alt+Enter */
@@ -210,6 +212,16 @@ static LONG WINAPI vectored(EXCEPTION_POINTERS *ep) {
         return crash_filter(ep);
     return EXCEPTION_CONTINUE_SEARCH;
 }
+/* The game's console window closed (its X), Ctrl+C / Ctrl+Break, signing out, shutting down:
+   Windows ends the process without our window's close - the Wii Remotes were left on (user,
+   2026-11-30: the log ended with no "window closed"). Switch them off first (on this handler's
+   own thread; Windows waits up to ~5 s for it), then end. */
+static BOOL WINAPI console_ctrl(DWORD ev) {
+    rt_log("win", "console event %lu (%s) - closing", ev, ev == CTRL_CLOSE_EVENT ? "the console window closed" : ev == CTRL_C_EVENT ? "Ctrl+C" : ev == CTRL_BREAK_EVENT ? "Ctrl+Break" : ev == CTRL_LOGOFF_EVENT ? "signing out" : "shutting down");
+    wm_shutdown();
+    ExitProcess(0);
+    return TRUE;
+}
 /* Hang watchdog: if the game stops presenting frames for 8 s while the emulated hardware keeps
    running (audio, timers), write what every guest thread is waiting on to the log, once per hang.
    It only reads; the game keeps running (and a later "[hang] frames again" says it recovered). */
@@ -237,6 +249,7 @@ void plat_init(void) {
     printf("NSMBW native: logging to %s\n", lp); fflush(stdout);
     if (freopen(lp, "w", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
     SetUnhandledExceptionFilter(crash_filter);
+    SetConsoleCtrlHandler(console_ctrl, TRUE);                  /* (the console window closed, Ctrl+C: the remotes off first) */
     AddVectoredExceptionHandler(1, vectored);
     g_verbose = getenv("NSMBW_VERBOSE") != NULL;
     
@@ -269,7 +282,6 @@ void plat_init(void) {
     { const char *e = getenv("NSMBW_HANGWATCH"); if (!(e && *e == '0')) CreateThread(NULL, 0, hang_watch, NULL, 0, NULL); }
 }
 
-static void wm_shutdown(void);
 int plat_pump(void) {
     MSG m;
     while (PeekMessageA(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageA(&m); }
@@ -977,6 +989,7 @@ static void wm_shutdown(void) {
     static int done;
     if (done || !hid_load()) return;
     done = 1;
+    rt_log("wm", "closing: switching the Wii Remotes off");
     uint64_t addrs[32]; int n = 0;
     int locked = TryEnterCriticalSection(&wm_lock);         /* (after a crash it may be held: Windows' list below still has them) */
     if (locked) {
