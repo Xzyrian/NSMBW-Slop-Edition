@@ -6,6 +6,22 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (168) - Claude (instance 2): SMB3 1-5's end pipe can be entered (#73)
+
+1-5's end pipe hangs from the ceiling at columns 140-141, row 17 (jumped up into, up held), and its
+end is TILE3_PIPETB5_L/R ($BD/$BE, "exit to common end area") - not one of the World 1 pipe
+tiles the port knew ($AD-$B0, $B3/$B4). SMB3 enables that pair per tileset
+(`PipeTile_EnableByTileset` bit 7, prg008): Hills, the pipe maze, Giant, Sky, Underground
+(Level_Tileset 3, 8, 11, 13, 14). `pipe_top` / `pipe_left` (smb3_stage_pipes.inc) now take $BD/$BE
+in those tilesets (`pipe_tb5_on`, from Level_Tileset $70A).
+- Not done: the vertical levels' pipe ends (TILE8_SCENPIPE_ENDVL/VR, ENDH1B) and TILE8_PIPEH3_B
+  (bit 6, not enterable) - no vertical level in World 1.
+- Tested (headless, SMB3_MAP_TEST_AT=A0,40, SMB3_STAGE_TEST_X=140 SMB3_STAGE_TEST_ROW=20): up +
+  jump under it - "into the pipe at column 140 row 17 (dir 1, Level_PipeMove 13)", SMB3's
+  junction to the common end area (tileset 1), the player out of its pipe at column 2 row 24.
+
+---
+
 ## 2026-11-29 (167) - Claude (instance 2): Wii Remotes switched off for certain on close; join tracing
 
 User: when the game closes, the Wii Remotes should be told to disconnect so they don't stay on.

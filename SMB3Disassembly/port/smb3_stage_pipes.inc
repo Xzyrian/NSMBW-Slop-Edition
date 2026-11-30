@@ -35,8 +35,12 @@ static struct { int jct, got, dir, x, y, big; } jx;
    (the side of the pipe its body is on: 0 below the mouth, 1 above, 2 to its right, 3 to its left) */
 static struct { int on, dir, lc, row; float sx, sy, ex, ey; int st[8], t[8]; } px;
 static void pipes_reset(void) { memset(&jp, 0, sizeof jp); memset(&px, 0, sizeof px); }
-static int pipe_top(uint8_t t) { return (t >= 0xAD && t <= 0xB0) || t == 0xB3 || t == 0xB4; }
-static int pipe_left(uint8_t t) { return t == 0xAD || t == 0xAF || t == 0xB3; }
+/* TILE3_PIPETB5_L/R ($BD/$BE, "exit to common end area": 1-5's end pipe) are pipes only in the
+   tilesets whose PipeTile_EnableByTileset (prg008) has bit 7: Hills, the pipe maze, Giant, Sky,
+   Underground (Level_Tileset 3, 8, 11, 13, 14) - elsewhere the same numbers are other tiles */
+static int pipe_tb5_on(void) { uint8_t ts = nes_ram_ptr()[0x70A]; return ts == 3 || ts == 8 || ts == 11 || ts == 13 || ts == 14; }
+static int pipe_top(uint8_t t) { return (t >= 0xAD && t <= 0xB0) || t == 0xB3 || t == 0xB4 || ((t == 0xBD || t == 0xBE) && pipe_tb5_on()); }
+static int pipe_left(uint8_t t) { return t == 0xAD || t == 0xAF || t == 0xB3 || t == 0xBD; }
 static uint8_t cell_tile(int c, int r) { return c >= 0 && c < L.w && r >= 0 && r < LH ? L.tile[r * L.w + c] : 0; }
 
 /* (smb3_stage_unit) the pipe's cells while a player goes in: passable */
