@@ -15,6 +15,7 @@ the checklist and SMB3's disassembly, plus one test: a Fire player against a Goo
 | `goal_card.md` | $41 |
 | `toad_house_and_chests.md` | Toad $34, the Toad House chests, the treasure box $52 |
 | `platforms.md` | the log platforms $26-$44 |
+| `fortress.md` | Podoboo $9E, Rotodiscs $5A / $5B, Dry Bones $3F, Boom Boom $4B and his (?) ball $4A |
 | `blocks.md` | ? blocks, bricks, note blocks, the P-switch, white blocks (section 4.2) |
 | `items.md` | the power-ups (section 4.3) and the players' fireballs (4.5) |
 

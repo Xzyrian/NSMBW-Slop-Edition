@@ -6,6 +6,23 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (183) - Claude (instance 2): the fortresses' interaction record; NSMBW actions on Podoboos and Rotodiscs
+
+INTERACTIONS.md asks for a record for each new object; the fortress objects (179-182) had none.
+`SMB3Disassembly/port/interactions/fortress.md` (listed in the README) covers the Podoboo, the
+Rotodiscs, Dry Bones, Boom Boom and the (?) ball. Writing it found two holes against rule (a):
+- `nsmbw_action` killed a Podoboo or a Rotodisc with a ground pound, the drill, a spin jump or the
+  Penguin's slide. NSMBW's lava bubble and fire bar can't be hit that way: now `nsmbw_action` returns
+  0 for OA3_NOTSTOMPABLE objects, so touching them hurts.
+- An ice ball froze a Rotodisc (SMB3: OAT_WEAPONIMMUNITY - it now goes through, as a fireball does)
+  and could freeze a Podoboo hidden in the lava (now skipped while its timer runs).
+Built (Linux, Windows check); not run - the paths are the existing hurt / pass-through ones.
+Open in the record: the Podoboo's splash, Mini's stomp and the Penguin's slide on Dry Bones and
+Boom Boom (NSMBW's outcomes unchecked), the scroll lock in Boom Boom's room, several players and
+the ball.
+
+---
+
 ## 2026-11-30 (182) - Claude (instance 2): SMB3 fortresses - Boom Boom and the (?) ball (#6: World 1's tower done)
 
 `smb3_stage_fortress.inc`: $4B (prg003 ObjInit_BoomBoom, ObjNorm_BoomBoom, BoomBoom_HitTest /

@@ -911,6 +911,7 @@ static int stomp_from_above(const obj_t *o, int n) {   /* (hit_player1's stomp t
     return 1;
 }
 static int nsmbw_action(obj_t *o, int n) {
+    if (obj_notstompable(o->id)) return 0;      /* (a Podoboo, a Rotodisc: nothing kills them - NSMBW's lava bubble and fire bar alike; touching hurts) */
     if (pp[n].penguin) { nsmbw_diefall(o, n, "Penguin slide"); return 1; }
     if (pp[n].hip || pp[n].drill) {
         if (obj_piranha(o->id)) return 0;
@@ -1049,7 +1050,8 @@ static void objs_iceballs(void) {
                 if (fx + 6 <= l || fx - 6 >= r || fy + 6 <= t || fy - 6 >= b) continue;
                 gcall(blk_ctx, blk_base, A_DELETE_REQUEST, 1, ib); break;
             }
-            if (o->state < OS_NORMAL || o->state > OS_KICKED || obj_platform(o->id)) continue;
+            if (o->state < OS_NORMAL || o->state > OS_KICKED || obj_platform(o->id) || obj_weaponimmune(o->id)) continue;   /* (OAT_WEAPONIMMUNITY: a Rotodisc - it goes through) */
+            if (o->id == OBJ_PODOBOO && o->timer) continue;               /* (a Podoboo hidden in the lava) */
             int l, t, r, b; ice_rect(o, &l, &t, &r, &b);                  /* (the ball's own 12 x 12 box - l_fball_cc_data - against the body as drawn) */
             if (fx + 6 <= l || fx - 6 >= r || fy + 6 <= t || fy - 6 >= b) continue;
             gcall(blk_ctx, blk_base, A_DELETE_REQUEST, 1, ib);
