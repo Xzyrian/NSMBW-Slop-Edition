@@ -1116,6 +1116,7 @@ static void obj_spawn(int k, int slot) {
     switch (o->id) {                             /* (ObjectGroup_Attributes: OA1_PAL*) */
     case OBJ_GREENTROOPA: case OBJ_PARATROOPAGREENHOP: case OBJ_GREENPIRANHA: case OBJ_GREENPIRANHA_FIRE: o->pal = 2; break;
     case OBJ_GOOMBA: case 0x74: o->pal = 3; break;                     /* (the Micro-Goomba dropper: OA1_PAL3) */
+    case OBJ_DRYBONES: o->pal = 2; break;                              /* (smb3_stage_fortress.inc: ObjInit_TowardsPlayer - faced below) */
     default: o->pal = 1; break;                  /* (red Troopa, Para-Goomba, Venus Fire Trap) */
     }
     if (obj_piranha(o->id)) piranha_init(o);
@@ -1212,6 +1213,7 @@ static void objs_frame(void) {
             if (o->id == OBJ_TREASUREBOX) { box_frame(o); break; }           /* (smb3_stage_battle.inc) */
             if (o->id == OBJ_PODOBOO) { norm_podoboo(o); break; }            /* (smb3_stage_fortress.inc: its own Player_HitEnemy) */
             if (obj_rotodisc(o->id)) { norm_rotodisc(o); break; }
+            if (o->id == OBJ_DRYBONES) { norm_drybones(o, i); break; }
             if (obj_bro(o->id)) { if (o->id == OBJ_BOOMERANGBRO) norm_boomerangbro(o, i, cam_l_, cam_r_); else norm_hammerbro(o, i, cam_l_, cam_r_); hit_players(o); break; }
             if (obj_piranha(o->id)) norm_piranha(o);
             else if (o->id == OBJ_REDTROOPA) norm_redtroopa(o, i);
@@ -1379,8 +1381,9 @@ static void objs_draw(float z_all) {
         if (obj_platform(o->id)) { plat_draw(o, z); used = OBJ_QUADS; }
         else if (o->id == OBJ_TOAD) { toad_draw(o, z); used = 4; }
         else if (o->id == OBJ_TREASUREBOX) { box_draw(o, z); used = 2; }
-        else if (o->id == OBJ_PODOBOO && o->state == OS_NORMAL) { podoboo_draw(o, x, z); used = 2; }
+        else if (o->id == OBJ_PODOBOO) { podoboo_draw(o, x, z); used = 2; }
         else if (obj_rotodisc(o->id)) { rotodisc_draw(o, x, z); used = 2; }
+        else if (o->id == OBJ_DRYBONES) { drybones_draw(o, x, z); used = 4; }
         else if (obj_bro(o->id)) { bro_draw(o, x, z); used = 4; }
         else if (o->state == OS_POOF) {               /* (PoofDeath_Pats by timer / 8; the flips turn) */
             static const uint8_t poof[4] = {0x47, 0x45, 0x41, 0x43};

@@ -6,6 +6,26 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (181) - Claude (instance 2): SMB3 fortresses - Dry Bones
+
+`smb3_stage_fortress.inc`: $3F (prg002 ObjNorm_DryBones, DryBones_Draw):
+- walks at 8 (SMB3's X velocity), turning round at walls; Object_Move with gravity, a ceiling sets
+  its Y velocity to 8. It faces the player whenever it gets back up.
+- stomped (the player's feet 19 or more above its top while falling): Var5 = 9 and it falls to a
+  heap (the crumble sound, SFX2_CRUMBLE, a score, the player bounces). In the heap it can't be
+  hurt and doesn't hurt; it counts down through DryBones_Frames {1,2,3,3,3,3,3,2} with the
+  timers {$10,$0A,6,6,6,6,$FF,$0A}, the head bobbing (DryBones_HeadYOff), then stands again.
+  Only a Starman kills it; fireballs poof on it (OAT_FIREIMMUNITY: `obj_fireimmune`), tails pass
+  (OA3_TAILATKIMMUNE). Touching it while standing hurts.
+- drawn 16x32 standing (4 quads, $C1..$DF and $F9 from bank $13 as PatTable_BankSel+5, PAL2) and
+  as a 24x16 heap. The picture table now takes each picture's $C0-$FF bank (FT_BANK5).
+- Tested (headless, 1-Fortress, SMB3_STAGE_TEST_X=103 / 101): it walks to Mario and hurts him;
+  stomped it crumbles ("crumbles Dry Bones"), gets up again after the count and can be crumbled
+  again; standing and heap pictures checked in frame dumps.
+- Open: Boom Boom ($4B) and his ? ball ($4A) are what World 1's tower still lacks.
+
+---
+
 ## 2026-11-30 (180) - Claude (instance 2): SMB3 fortresses - the Rotodisc
 
 `smb3_stage_fortress.inc`: $5A (clockwise) and $5B (the other way) - prg003 ObjInit_RotoDiscDualCW

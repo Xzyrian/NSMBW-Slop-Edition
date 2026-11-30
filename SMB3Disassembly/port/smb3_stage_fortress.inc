@@ -20,16 +20,28 @@
  *    palette cycling (Objects_ColorCycle = Counter_1 / 4: palette (that - 1) & 3 each frame).
  *    OA3_NOTSTOMPABLE (touching it hurts), OAT_WEAPONIMMUNITY (fireballs go through),
  *    OAT_HITNOTKILL (a shell doesn't kill it), OA3_TAILATKIMMUNE.
+ *  - Dry Bones (prg002 ObjInit_TowardsPlayer, ObjNorm_DryBones, ObjHit_DryBones): faces the Player;
+ *    Enemy_CollideWithWorld each frame (Object_Move; a ceiling: Y velocity 8; a wall turns it; the
+ *    ground). Walking (Var5 0): X velocity 8 the way it faces (DryBones_XVelConveyor, no conveyor),
+ *    frame 0 / 1 by Counter_1 & 4 on the ground; it walks off ledges. ObjHit_DryBones: the Player
+ *    on its head - it crumbles (Var5 9, X velocity 0; the Player bounced -$40, SND_LEVELCRUMBLE,
+ *    Kill_Tally's points); else Player_GetHurt; nothing while it's in a heap. In a heap: each time
+ *    its Timer runs out, Var5 - 1 - DryBones_ReassembleFrames / _Timers by it (the long $FF wait in
+ *    frame 3), at 0 up again facing the Player. Drawn: frames 0 / 1 Object_Draw16x32Sprite 16 up
+ *    (ObjP3F's first 8), frames 2 / 3 Object_Draw24x16Sprite ($D1 $D3 $D5 / $F9 $DD $DF; 8 to the left
+ *    unless it faces right), the head's sprite bobbing by DryBones_HeadYOff[Var5]. PAL2, bank $13 as
+ *    PatTable_BankSel+5 (OPTS_SETPT6). OAT_FIREIMMUNITY, OA3_TAILATKIMMUNE; a shell or a star kills it.
  */
 
 #define OBJ_PODOBOO       0x9E
 #define OBJ_ROTODISC_CW   0x5A
 #define OBJ_ROTODISC_CCW  0x5B
+#define OBJ_DRYBONES      0x3F
 static int obj_rotodisc(int id) { return id == OBJ_ROTODISC_CW || id == OBJ_ROTODISC_CCW; }
-static int obj_fortress(int id) { return id == OBJ_PODOBOO || obj_rotodisc(id); }
+static int obj_fortress(int id) { return id == OBJ_PODOBOO || obj_rotodisc(id) || id == OBJ_DRYBONES; }
 static int obj_notstompable(int id) { return id == OBJ_PODOBOO || obj_rotodisc(id); }   /* (OA3_NOTSTOMPABLE: a stomp hurts) */
-static int obj_tailimmune(int id) { return id == OBJ_PODOBOO || obj_rotodisc(id); }     /* (OA3_TAILATKIMMUNE) */
-static int obj_fireimmune(int id) { return id == OBJ_PODOBOO; }                         /* (OAT_FIREIMMUNITY: the fireball poofs on it) */
+static int obj_tailimmune(int id) { return id == OBJ_PODOBOO || obj_rotodisc(id) || id == OBJ_DRYBONES; }   /* (OA3_TAILATKIMMUNE) */
+static int obj_fireimmune(int id) { return id == OBJ_PODOBOO || id == OBJ_DRYBONES; }  /* (OAT_FIREIMMUNITY: the fireball poofs on it) */
 static int obj_weaponimmune(int id) { return obj_rotodisc(id); }                        /* (OAT_WEAPONIMMUNITY: fireballs go through it) */
 static int obj_hitnotkill(int id) { return obj_rotodisc(id); }                          /* (OAT_HITNOTKILL: a shell doesn't kill it) */
 
@@ -37,15 +49,16 @@ static int obj_hitnotkill(int id) { return obj_rotodisc(id); }                  
 /* (pattern, palette, the bank for $80-$BF - PatTable_BankSel+4, OPTS_SETPT5 - and for $C0-$FF -
    +5, OPTS_SETPT6 -, as the object sets them; 0: the level's) */
 static const uint8_t FT_PAT[]  = {0x8D, 0x8F, 0xB5,                                              /* the Podoboo (ObjP9E), PAL1 */
-                                  0x99, 0x9B, 0x9D, 0x9F, 0x99, 0x9B, 0x9D, 0x9F, 0x99, 0x9B, 0x9D, 0x9F, 0x99, 0x9B, 0x9D, 0x9F};   /* the Rotodisc (ObjP5A), each palette */
-static const uint8_t FT_PAL[]  = {1, 1, 1,  0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3};
-static const uint8_t FT_BANK[] = {0x12, 0x12, 0x12,  0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12};
-static const uint8_t FT_BANK5[sizeof FT_PAT] = {0};
+                                  0x99, 0x9B, 0x9D, 0x9F, 0x99, 0x9B, 0x9D, 0x9F, 0x99, 0x9B, 0x9D, 0x9F, 0x99, 0x9B, 0x9D, 0x9F,   /* the Rotodisc (ObjP5A), each palette */
+                                  0xC1, 0xC3, 0xC5, 0xC7, 0xC9, 0xCB, 0xCD, 0xCF, 0xD1, 0xD3, 0xD5, 0xF9, 0xDD, 0xDF};   /* Dry Bones (ObjP3F), PAL2 */
+static const uint8_t FT_PAL[]  = {1, 1, 1,  0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3,  2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2};
+static const uint8_t FT_BANK[sizeof FT_PAT] = {0x12, 0x12, 0x12,  0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12};   /* (the rest 0: the level's) */
+static const uint8_t FT_BANK5[sizeof FT_PAT] = {[19] = 0x13, 0x13, 0x13, 0x13, 0x13, 0x13, 0x13, 0x13, 0x13, 0x13, 0x13, 0x13, 0x13, 0x13};
 #define NFT ((int)sizeof FT_PAT)
 static int ft_slot0 = -1;
 static int ft_of(uint8_t pat, int pal) { for (int i = 0; i < NFT; i++) if (FT_PAT[i] == pat && FT_PAL[i] == pal) return i; return -1; }
 static int ft_level_has(const uint8_t *wram) {
-    return list_has(wram, OBJ_PODOBOO) || list_has(wram, OBJ_ROTODISC_CW) || list_has(wram, OBJ_ROTODISC_CCW) || (getenv("SMB3_STAGE_TEST_OBJ") && obj_fortress((int)strtol(getenv("SMB3_STAGE_TEST_OBJ"), NULL, 16)));
+    return list_has(wram, OBJ_PODOBOO) || list_has(wram, OBJ_ROTODISC_CW) || list_has(wram, OBJ_ROTODISC_CCW) || list_has(wram, OBJ_DRYBONES) || (getenv("SMB3_STAGE_TEST_OBJ") && obj_fortress((int)strtol(getenv("SMB3_STAGE_TEST_OBJ"), NULL, 16)));
 }
 static void ft_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram, const uint8_t *wram) {
     ft_slot0 = -1;
@@ -134,4 +147,61 @@ static void norm_rotodisc(obj_t *o) {
 static void rotodisc_draw(const obj_t *o, int x, float z) {           /* Object_ShakeAndDraw (2 quads): its palette by the colour cycle */
     int pal = ((counter1 >> 2) - 1) & 3; const uint8_t *p = o->frame ? (const uint8_t[]){0x9D, 0x9F} : (const uint8_t[]){0x99, 0x9B};
     ft_quad(p[0], pal, x, o->y, 0, 0, z); ft_quad(p[1], pal, x + 8, o->y, 0, 0, z);
+}
+
+/* -- Dry Bones -- */
+static const uint8_t DryBones_ReassembleFrames[8] = {0x01, 0x02, 0x03, 0x03, 0x03, 0x03, 0x03, 0x02};
+static const uint8_t DryBones_ReassembleTimers[8] = {0x10, 0x0A, 0x06, 0x06, 0x06, 0x06, 0xFF, 0x0A};
+static const int8_t DryBones_HeadYOff[9] = {0, 0, 0, -1, -2, -1, 0, 0, 0};
+static void drybones_hit(obj_t *o, int n) {      /* (Object_HitTestRespond -> ObjHit_DryBones, one player) */
+    if (!intersect(pl_box(n), obj_box(o))) return;
+    if (pp[n].star) { enemy_kill(o, n, 1); kill_tally[n]++; return; }   /* (Player_StarInv: it dies) */
+    if (o->var5) return;                                                /* (in a heap: nothing) */
+    if (pp[n].y <= o->y - 19 && (pp[n].yvel >= 0 || kill_tally[n])) {   /* (the Player on its head) */
+        o->var5 = 9; o->xvel = 0; o->timer = 0;
+        pl_bounce(n); sfx_level2(SFX2_CRUMBLE);
+        obj_score(o, kill_tally[n], n); kill_tally[n]++;
+        rt_log("smb3", "enemy: player %d crumbles Dry Bones", n + 1);
+        return;
+    }
+    if (pp[n].noharm || pp[n].star) return;
+    pl_hurt(n);
+}
+static void norm_drybones(obj_t *o, int self) {
+    if (!o->var5) o->xvel = (o->flip & SPR_HFLIP) ? 8 : -8;
+    obj_move2(o);                                                       /* (Enemy_CollideWithWorld) */
+    if (o->det & 8) o->yvel = 8;
+    if ((o->det & 3) && o->xvel) about_face(o);
+    if (o->det & 4) hit_ground(o);
+    for (int n = 0; n < 8; n++) if (pp[n].on && !wb_hidden(n) && !pipe_hidden(n)) drybones_hit(o, n);
+    if (o->state != OS_NORMAL) return;
+    if (!o->var5) {
+        bump_off_others(o, self);
+        if (o->det & 4) o->frame = (counter1 & 4) ? 1 : 0;
+        return;
+    }
+    if (o->timer) return;                                               /* (a heap: its pieces by the timer) */
+    if (--o->var5 == 0) { o->flip = xdiff(o, near_pl(o)) == 0 ? SPR_HFLIP : 0; o->frame = 0; rt_log("smb3", "enemy: Dry Bones up again"); return; }
+    o->frame = DryBones_ReassembleFrames[o->var5 - 1]; o->timer = DryBones_ReassembleTimers[o->var5 - 1];
+}
+static void drybones_draw(const obj_t *o, int x, float z) {           /* (3 quads; 4 standing) */
+    static const uint8_t P[14] = {0xC1, 0xC3, 0xC5, 0xC7, 0xC9, 0xCB, 0xCD, 0xCF, 0xD1, 0xD3, 0xD5, 0xF9, 0xDD, 0xDF};
+    int hf = (o->flip & SPR_HFLIP) != 0, vf = (o->flip & SPR_VFLIP) != 0, f = o->frame;
+    if (o->var5 && f < 2) f = 2;                                       /* (the first frames of the heap: frame 2 till its timer sets one) */
+    if (f < 2 || o->state != OS_NORMAL) {                               /* Object_Draw16x32Sprite, 16 up: the top pair and the bottom pair */
+        if (f > 1) f = 0;
+        const uint8_t *top = P + f * 4, *bot = P + f * 4 + 2;
+        if (vf) { const uint8_t *t = top; top = bot; bot = t; }
+        int y = o->y - 16;
+        ft_quad(hf ? top[1] : top[0], 2, x, y, hf, vf, z); ft_quad(hf ? top[0] : top[1], 2, x + 8, y, hf, vf, z);
+        ft_quad(hf ? bot[1] : bot[0], 2, x, y + 16, hf, vf, z); ft_quad(hf ? bot[0] : bot[1], 2, x + 8, y + 16, hf, vf, z);
+        return;
+    }
+    const uint8_t *p = P + (f == 2 ? 8 : 11);                           /* Object_Draw24x16Sprite: 8 to the left facing left */
+    int x0 = hf ? x : x - 8, head = hf ? 2 : 0, hy = DryBones_HeadYOff[o->var5 > 8 ? 8 : o->var5];
+    for (int k = 0; k < 3; k++) {
+        uint8_t pat = hf ? p[2 - k] : p[k];
+        ft_quad(pat, 2, x0 + k * 8, o->y + (k == head ? hy : 0), hf, 0, z);
+    }
+    quad(0, 0, 0, 0, 0, 0, 0, 0, 0);
 }
