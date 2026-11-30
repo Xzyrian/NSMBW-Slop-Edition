@@ -1682,8 +1682,11 @@ static void white_blocks(uint32_t pl, int n, int big, float px, float py) {
         rt_log("smb3", "white block: player %d falls behind the scenes", n + 1);
     }
 }
+static uint64_t blocks_f[8];                     /* (the frame player_blocks last ran for each player) */
+static int pipe_door_demo(int n);                /* (smb3_stage_pipes.inc: going in through a door NSMBW's way) */
 static void player_blocks(uint32_t pl) {
     int n = (int8_t)R8(pl + PL_PLR_NO); if (n < 0 || n > 7) return;
+    { extern uint64_t g_frames_presented; blocks_f[n] = g_frames_presented; }
     int mode = (int)R32(pl + PL_MODE), big = mode != 0 && mode != 3;   /* (0 small, 3 mini) */
     raccoon_set(n, mode == PU_RACCOON);                                  /* (the suit: the player's power-up) */
     float px = RF(pl + PL_POS), py = RF(pl + PL_POS + 4);
@@ -2472,6 +2475,8 @@ void smb3_stage_player_exec(uint32_t pl) {
     if (smb3_stage_on()) objs_exec_frame = g_frames_presented;
     if (smb3_stage_on() && !map_on() && L.placed) { int n = (int8_t)R8(pl + PL_PLR_NO); if (n >= 0 && n < 8) slide_start_frame(pl, n); }
     if (smb3_stage_on() && !map_on() && L.placed) { int n = (int8_t)R8(pl + PL_PLR_NO); if (n >= 0 && n < 8) pipe_player_exec(pl, n); }
+    {   int n = (int8_t)R8(pl + PL_PLR_NO);                              /* (going in through a door, NSMBW's way: its last steps hide the player - not drawn, so its frame's blocks / door step comes from here) */
+        if (smb3_stage_on() && !map_on() && L.placed && blk_ctx && n >= 0 && n < 8 && pipe_door_demo(n) && g_frames_presented - blocks_f[n] > 1) player_blocks(pl); }
     if (smb3_stage_on() && !map_on() && th_halted()) { W16(pl + PL_KEY + 4, 0); W16(pl + PL_KEY + 6, 0); }   /* (a Toad House: Player_HaltTick - no buttons yet) */
     {   int n = (int8_t)R8(pl + PL_PLR_NO);                              /* (rising from a note block: no float - its held jump hidden, as SMB3's Player_mGoomba) */
         if (n >= 0 && n < 8 && nb[n].rise) {

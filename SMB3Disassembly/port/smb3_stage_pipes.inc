@@ -22,6 +22,10 @@
 static struct { int on, n, dir, t, lc, row, kind, demo, done; } jp;   /* (done: the junction made - kept hidden through the fade, till the stage starts again) */    /* dir: 0 down, 1 up, 2 right, 3 left (into the pipe) */
 #define PL_WARP_POS       1020                   /* mWarpPos (x, y, z) */
 #define PL_DOKAN_TYPE     1044                   /* (1 a pipe, 2 a rail, 3 a water tank) */
+#define PL_RELATED_DOOR   4108                   /* (the NSMBW door actor's ID: DemoOutDoor opens it and waits for it) */
+#define A_DOOR_MOVE_CENTER 0x8013F570u          /* dAcPy_c::initDemoOutDoor_MoveCenter (walks to mWarpPos.x, then MoveInter) */
+#define A_DOOR_MOVE_INTER  0x8013F6E0u           /* dAcPy_c::initDemoOutDoor_MoveInter (in through the door) */
+#define STATE_DEMO_OUT_DOOR 0x80376730u          /* dAcPy_c::StateID_DemoOutDoor (StateID_DemoInDoor 0x80376670 + 3 states - checked by name) */
 #define PL_DOKAN_OFS      1060                   /* (the slide's length, from mWarpPos.y) */
 #define PL_DEMO_SUBSTATE  5208
 #define VT_SET_Z_POS_F    1064                   /* setZPosition(float) */
@@ -55,7 +59,8 @@ static int pipe_open_cell(int tx, int ty) {
     if (jp.dir == 4) return 0;
     return pipe_cells(jp.dir, jp.lc, jp.row, tx, ty);
 }
-static int pipe_hidden(int n) { return (jp.on && jp.n == n) || pipe_exiting(n); }
+static int pipe_door_demo(int n) { return jp.on && jp.n == n && jp.demo == 2; }
+static int pipe_hidden(int n) { return (jp.on && jp.n == n && !(jp.demo == 2 && jp.t < 8)) || pipe_exiting(n); }   /* (a door, NSMBW's way: in front while it turns to the door) */
 
 /* SMB3's Mario at the pipe, the button held, until it takes it (Level_PipeMove set) */
 static int pipe_smb3_try(int big) {
@@ -113,13 +118,17 @@ static void pipe_frame(uint32_t pl, int n, int big, float px, float py, float h)
                +1060) - the offset pushed out of reach, so the end (its own scene change) never
                comes: SMB3's junction takes over. Its depth: NSMBW's -1800 (setZPosition, behind
                its own pipes) would be behind this level's sky - kept where it was */
-            if (R32(pl + PL_DEMO_SUBSTATE) == 1) WF(pl + PL_DOKAN_OFS, jp.dir == 0 ? -400.0f : 400.0f);
+            if (jp.demo == 1 && R32(pl + PL_DEMO_SUBSTATE) == 1) WF(pl + PL_DOKAN_OFS, jp.dir == 0 ? -400.0f : 400.0f);
+            if (jp.demo == 2 && R32(pl + PL_DEMO_SUBSTATE) == 0 && jp.t >= 8) {   /* (DemoOutDoor's OpenDoor waits for NSMBW's door actor to say it's open - there is none: its next step here, once turned to the door) */
+                float dx = RF(pl + PL_POS) - RF(pl + PL_WARP_POS);
+                gcall(blk_ctx, blk_base, fabsf(dx) > 1.0f ? A_DOOR_MOVE_CENTER : A_DOOR_MOVE_INTER, 1, pl);
+            }
             if (getenv("SMB3_PIPE_LOG")) rt_log("smb3", "pipe: t %d substate %u y %.1f warp y %.1f ofs %.1f z %.1f", jp.t, R32(pl + PL_DEMO_SUBSTATE), RF(pl + PL_POS + 4), RF(pl + PL_WARP_POS + 4), RF(pl + PL_DOKAN_OFS), RF(pl + PL_POS + 8));
             uint32_t fz = R32(R32(pl + AC_VTABLE) + VT_SET_Z_POS_F);
             if (fz) { blk_ctx->f[1].d = blk_ctx->ps1[1] = pz; gcall(blk_ctx, blk_base, fz, 1, pl); }   /* (its usual depth: the tiles about it are drawn again in front of it - proc_draw) */
         }
         if (jp.done) return;
-        if (jp.dir == 4 ? jp.t < 12 : jp.demo ? fabsf(RF(pl + PL_POS + 4) - RF(pl + PL_WARP_POS + 4)) < 32.0f && jp.t < 90 : jp.t < 40) return;   /* (in: NSMBW's slide (0.75 a frame) 32 deep, or ours) */
+        if (jp.dir == 4 ? (jp.demo == 2 ? R32(pl + PL_DEMO_SUBSTATE) < 4 && jp.t < 30 : jp.t < 12) :   /* (NSMBW's way: its turn and step in - its MoveInter waits on a door actor, so 30 frames) */ jp.demo ? fabsf(RF(pl + PL_POS + 4) - RF(pl + PL_WARP_POS + 4)) < 32.0f && jp.t < 90 : jp.t < 40) return;   /* (in: NSMBW's slide (0.75 a frame) 32 deep, or ours) */
         jp.done = 1;
         if (jp.kind & 0x100 ? (jp.kind & 0xFF) == 1 : ((jp.kind >> 2) & 7) == 1) { jp.on = 0; rt_log("smb3", "pipe: out of the level"); map_level_end(blk_ctx, blk_base, 0); return; }
         rt_log("smb3", "pipe: SMB3's junction (Level_PipeMove %02X)", jp.kind);
@@ -167,6 +176,15 @@ static void pipe_frame(uint32_t pl, int n, int big, float px, float py, float h)
         W32(pl + PL_DOKAN_TYPE, 1);                                      /* (a plain pipe) */
         uint32_t st = R32(A_DOKAN_OUT_STATES + 4 * (dir == 0 ? 1 : 0));  /* (StateID_DemoOutDokanD / U) */
         if (st) { gcall(blk_ctx, blk_base, A_CHANGE_DEMO_STATE, 3, pl, st, 0); jp.demo = 1; }
+    } else if (dir == 4 && !retro_is_player(pl)) {                       /* (a door, an NSMBW character: NSMBW's own way in - dAcPy_c::StateID_DemoOutDoor, issue #51) */
+        uint32_t st = STATE_DEMO_OUT_DOOR, np = R32(st + 4); char nm[40] = ""; int i;
+        if (np >= 0x80000000u && np < 0x81800000u) for (i = 0; i < 39 && R8(np + i); i++) { nm[i] = (char)R8(np + i); nm[i + 1] = 0; }
+        if (strstr(nm, "StateID_DemoOutDoor")) {
+            WF(pl + PL_WARP_POS, L.lx + lc * 16 + 8);                    /* (mWarpPos: the door's middle - its MoveCenter walks there) */
+            WF(pl + PL_WARP_POS + 4, -(L.ly + row * 16)); WF(pl + PL_WARP_POS + 8, RF(pl + PL_POS + 8));
+            W32(pl + PL_RELATED_DOOR, 0);                                /* (no NSMBW door actor: its OpenDoor waits on none) */
+            gcall(blk_ctx, blk_base, A_CHANGE_DEMO_STATE, 3, pl, st, 0); jp.demo = 2;
+        } else rt_log("smb3", "pipe: no StateID_DemoOutDoor at %08X (%s) - the door without NSMBW's way in", st, nm);
     }
     rt_log("smb3", "pipe: player %d into the %s at column %d row %d (dir %d, %s %02X)", n + 1, dir == 4 ? "door" : "pipe", lc, row, dir, dir == 4 ? "Level_JctCtl" : "Level_PipeMove", jp.kind & 0xFF);
 }

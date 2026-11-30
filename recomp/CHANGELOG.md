@@ -6,6 +6,27 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (177) - Claude (instance 2): SMB3 doors - NSMBW characters go in NSMBW's way (#51, part)
+
+An NSMBW character at an SMB3 door (up, smb3_stage_pipes.inc) was held still a moment and hidden.
+Now it plays NSMBW's own door entry, dAcPy_c::StateID_DemoOutDoor (0x80376730: three states after
+StateID_DemoInDoor in dAcPy_c's table, found by its function table in main.dol; the name is
+checked at run time, and without it the old way is kept), with mWarpPos at the door's middle.
+Two things NSMBW's door actor normally does are done here, there being none:
+- its OpenDoor step waits for the door to say it's open (+4108 the door's ID, +1488 open): once the
+  player has turned to it (8 frames), its MoveCenter / MoveInter is started here;
+- MoveInter waits on the door too - the junction comes 30 frames in.
+Its last steps hide the player, and `player_blocks` ran from the player's draw: while a door
+entry plays it also runs from `smb3_stage_player_exec` when the draw didn't (`blocks_f`,
+`pipe_door_demo`). The player is drawn in front of the door while it turns, behind it after.
+- Tested (headless, 1-Fortress, SMB3_MAP_TEST_AT=60,60, SMB3_STAGE_TEST_X=109, up): "State change
+  -> dAcPy_c::StateID_DemoOutDoor", the turn, then SMB3's junction (Level_JctCtl 3) and the
+  player placed in the other area.
+- Not done (#51): the retro characters (SMB1 / SMB3 Mario) still just wait at the door - SMB3's
+  own door logic (the column snap, the junction's handling of the sprite) isn't ported.
+
+---
+
 ## 2026-11-29 (176) - Claude (instance 2): SMB3 note blocks - SMB3's bounce heights (#17, part)
 
 The user: NSMBW Mario jumps too high off note blocks. The launch handed NSMBW's jump SMB3's
