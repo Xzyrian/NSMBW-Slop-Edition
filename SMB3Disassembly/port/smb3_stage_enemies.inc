@@ -28,7 +28,7 @@ enum { OS_DEAD, OS_INIT, OS_NORMAL, OS_SHELLED, OS_HELD, OS_KICKED, OS_KILLED, O
 #define NOBJ 5                                   /* (SMB3's general object slots 0-4) */
 typedef struct {
     int state, id, x, y, xvel, yvel, xfrac, yfrac, flip, frame, det, slope;   /* (slope: Objects_Slope) */
-    int timer, timer2, timer3, timer4, var1, var2, var3, var4, var5, var7, target, hits, kills, spawn, holder, phs;
+    int timer, timer2, timer3, timer4, var1, var2, var3, var4, var5, var6, var7, target, hits, kills, spawn, holder, phs;
     int pal;                                     /* Objects_SprAttr's palette, set at init and kept (a Para-Goomba's stays when its wings go) */
     float hx, hy, hz; uint64_t hseen;            /* (held: where NSMBW holds a shell, as last drawn - dEn_c's calcCarryPos) */
     int ice, ice_prev, ice_thrown;               /* (frozen: frames left (dIceMng_c's 480), the state it thaws back to, thrown by a player) */
@@ -62,6 +62,7 @@ static void bt_clear_projectiles(void);          /* (smb3_stage_battle.inc: the 
 static void th_reset(void);                      /* (smb3_stage_toadhouse.inc) */
 static void th_frame(void);
 static void bt_reset(void);                      /* (smb3_stage_battle.inc) */
+static void ft_reset(void);                      /* (smb3_stage_fortress.inc: the explosion's stars) */
 static void mg_reset(void);                      /* (smb3_stage_micro.inc) */
 static void as_reset(void);                      /* (smb3_stage_autoscroll.inc) */
 static int obj_bro(int id);
@@ -96,7 +97,7 @@ static void objs_load_list(const uint8_t *wram) {
 }
 static uint32_t goal_pl[8]; static int goal_pose_t;   /* (the goal's players and pose time: declared again below, with the goal) */
 static void objs_reset(void) {
-    plats_off(); th_reset(); bt_reset(); mg_reset(); as_reset();
+    plats_off(); th_reset(); bt_reset(); ft_reset(); mg_reset(); as_reset();
     memset(ob, 0, sizeof ob); memset(fire, 0, sizeof fire); memset(&goal, 0, sizeof goal); goal_runoff = 0; memset(goal_pl, 0, sizeof goal_pl); goal_pose_t = 0; memset(kill_tally, 0, sizeof kill_tally); memset(pp, 0, sizeof pp); objs_started = 0;
     for (int i = 0; i < OL.n; i++) OL.spawned[i] = 0;
 }
@@ -185,6 +186,7 @@ static box_t obj_box(const obj_t *o) {            /* (Object_BoundBox 1 troops, 
     box_t b = {o->x + 1, 13, o->y + 2, 8};
     if (o->id == OBJ_VENUSFIRETRAP) { b.l = o->x + 2; b.w = 12; b.t = o->y + 2; b.h = 20; }
     else if (obj_piranha(o->id) || obj_bro(o->id)) { b.l = o->x + 2; b.w = 12; b.t = o->y + 2; b.h = 24; }   /* (box 2: the Piranhas, the brothers) */
+    else if (o->id == 0x4B) { b.l = o->x + 4; b.w = 17; b.t = o->y + 10; b.h = 19; }   /* (box $D: Boom Boom - smb3_stage_fortress.inc) */
     return b;
 }
 static box_t pl_box(int n) { box_t b; if (pp[n].mini) { b.l = pp[n].x + 5; b.w = 6; b.t = pp[n].y + 24; b.h = 7; } else if (pp[n].small) { b.l = pp[n].x + 4; b.w = 8; b.t = pp[n].y + 17; b.h = 13; } else { b.l = pp[n].x + 3; b.w = 10; b.t = pp[n].y + 5; b.h = 25; } return b; }
@@ -583,7 +585,8 @@ static void objs_fireballs(void) {
             }
             if (o->state < OS_NORMAL || o->state > OS_KICKED || obj_platform(o->id) || obj_weaponimmune(o->id)) continue;   /* (Obj2Obj_EnByState; OAT_WEAPONIMMUNITY) */
             int bh = o->id == OBJ_VENUSFIRETRAP ? 0x20 : (obj_piranha(o->id) || obj_bro(o->id)) ? 0x28 : 0x18;
-            if (fx < o->x || fx >= o->x + 16 || fy < o->y || fy >= o->y + bh) continue;
+            if (o->id == 0x4B) { box_t b = obj_box(o); if (fx < b.l || fx >= b.l + b.w || fy < b.t || fy >= b.t + b.h) continue; }   /* (his box $D) */
+            else if (fx < o->x || fx >= o->x + 16 || fy < o->y || fy >= o->y + bh) continue;
             gcall(blk_ctx, blk_base, A_DELETE_REQUEST, 1, fb);                          /* (PlayerProj_ChangeToPoof) */
             if (obj_inert(o->id) || obj_fireimmune(o->id)) break;                         /* (OAT_FIREIMMUNITY) */
             sfx_player(SFXP_KICK);
@@ -1050,7 +1053,8 @@ static void objs_iceballs(void) {
             int l, t, r, b; ice_rect(o, &l, &t, &r, &b);                  /* (the ball's own 12 x 12 box - l_fball_cc_data - against the body as drawn) */
             if (fx + 6 <= l || fx - 6 >= r || fy + 6 <= t || fy - 6 >= b) continue;
             gcall(blk_ctx, blk_base, A_DELETE_REQUEST, 1, ib);
-            if (obj_inert(o->id)) break;
+            if (obj_inert(o->id) || o->id == OBJ_BOOMBOOMQBALL) break;
+            if (o->id == OBJ_BOOMBOOM) { sfx_player(SFXP_KICK); if (o->hits) o->hits--; break; }   /* (Boom Boom: not frozen - a hit as a fireball's) */
             if (obj_piranha(o->id) && !(o->var4 & 3)) break;             /* (in its pipe) */
             ice_freeze(o);
             break;
@@ -1113,6 +1117,7 @@ static void obj_spawn(int k, int slot) {
     if (o->id == OBJ_TREASUREBOX) { o->pal = 3; o->timer = 0x1F; return; }   /* (a chest in the level - World 1's tower, the Warp Whistle: ObjInit_TreasureBox, Level_TreasureItem's item; smb3_stage_battle.inc) */
     if (o->id == OBJ_PODOBOO) { podoboo_init(o); return; }             /* (smb3_stage_fortress.inc) */
     if (obj_rotodisc(o->id)) { rotodisc_init(o); return; }
+    if (o->id == OBJ_BOOMBOOM) { boomboom_init(o); return; }
     switch (o->id) {                             /* (ObjectGroup_Attributes: OA1_PAL*) */
     case OBJ_GREENTROOPA: case OBJ_PARATROOPAGREENHOP: case OBJ_GREENPIRANHA: case OBJ_GREENPIRANHA_FIRE: o->pal = 2; break;
     case OBJ_GOOMBA: case 0x74: o->pal = 3; break;                     /* (the Micro-Goomba dropper: OA1_PAL3) */
@@ -1182,6 +1187,7 @@ static void objs_frame(void) {
         gcoins_frame();                                                  /* (the goal's coins: issue #57) */
         bt_frame(l, r);                                                  /* (a map brother's battle: the hammers, the treasure box) */
         mgs_frame(l, r);                                                 /* (Micro-Goombas) */
+        ft_frame();                                                      /* (Boom Boom's explosion stars) */
     }
     for (int n = 0; n < 8; n++) if (pp[n].on && pp[n].ground) kill_tally[n] = 0;   /* (Kill_Tally: back to 0 on the ground) */
     {   static int last[NOBJ], lid[NOBJ];             /* (the log: each slot's changes of state) */
@@ -1205,9 +1211,12 @@ static void objs_frame(void) {
             int m = (o->timer3 >= 0x60 && o->state != OS_NORMAL) ? (o->state == OS_HELD ? 3 : 1) : 0;
             if (!(counter1 & m)) o->timer3--;
         }
+        if (o->id == OBJ_BOOMBOOM && o->state != OS_NORMAL && o->var5) boomboom_killed(o);   /* (smb3_stage_fortress.inc: KILLACT_NORMALANDKILLED - killed, he's the ball) */
         switch (o->state) {
         case OS_NORMAL:
             if (o->id == OBJ_ENDLEVELCARD) { if (goal_card(o, i)) return; break; }
+            if (o->id == OBJ_BOOMBOOM) { norm_boomboom(o); break; }          /* (smb3_stage_fortress.inc) */
+            if (o->id == OBJ_BOOMBOOMQBALL) { if (norm_qball(o)) return; break; }
             if (obj_platform(o->id)) { plat_frame(o, i); break; }            /* (smb3_stage_platforms.inc: no harm to players) */
             if (o->id == OBJ_TOAD) { toad_frame(o); break; }                 /* (smb3_stage_toadhouse.inc) */
             if (o->id == OBJ_TREASUREBOX) { box_frame(o); break; }           /* (smb3_stage_battle.inc) */
@@ -1384,6 +1393,8 @@ static void objs_draw(float z_all) {
         else if (o->id == OBJ_PODOBOO) { podoboo_draw(o, x, z); used = 2; }
         else if (obj_rotodisc(o->id)) { rotodisc_draw(o, x, z); used = 2; }
         else if (o->id == OBJ_DRYBONES) { drybones_draw(o, x, z); used = 4; }
+        else if (o->id == OBJ_BOOMBOOM) { boomboom_draw(o, x, z); used = 6; }
+        else if (o->id == OBJ_BOOMBOOMQBALL) { qball_draw(o, x, z); used = 2; }
         else if (obj_bro(o->id)) { bro_draw(o, x, z); used = 4; }
         else if (o->state == OS_POOF) {               /* (PoofDeath_Pats by timer / 8; the flips turn) */
             static const uint8_t poof[4] = {0x47, 0x45, 0x41, 0x43};

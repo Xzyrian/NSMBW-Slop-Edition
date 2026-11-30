@@ -6,6 +6,38 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (182) - Claude (instance 2): SMB3 fortresses - Boom Boom and the (?) ball (#6: World 1's tower done)
+
+`smb3_stage_fortress.inc`: $4B (prg003 ObjInit_BoomBoom, ObjNorm_BoomBoom, BoomBoom_HitTest /
+_Draw / _Death) and $4A (ObjNorm_BoomBoomQBall); details in the file's header:
+- Init: his level Y Hi -> Var4 (Map_DoFortressFX's lock), Y Hi 1, HitCount 37, frame 7 (the spiky
+  shell). He waits crouched till his 256-wide room is in NSMBW's view (SMB3: Horz_Scroll < 7) with
+  the Player on the ground: the boss song (MUS2B_BOSS), then he gets up (BoomBoom_GetupFrames).
+- States 2 (running, arms flailing; into his shell and sliding when Var1 wraps), 3 (jumping: tensed
+  $30 ticks in World 1, -$60), 4 (faster: +-$18 in World 1). Object_Move with tile group 2 (bro_move);
+  walls and his room's edges turn him.
+- Player_HitEnemy as a giant (stompable from 8 above): onto the shell it hurts; else the squish,
+  1000 / 2000 / 4000, the Player bounced (-$30: 3.0), squashed $30 ticks. The third stomp or the
+  fifth fireball (HitCount at $20; NSMBW's ice balls count as fireballs - he isn't frozen): frame 8,
+  colours cycling, then the (?) ball with SND_LEVELBABOOM, the clock stopped and eight explosion
+  stars (SObj_ExplodeStar: `ft_frame` / `ft_quads` / `ft_draw`). A star or a shell: the ball at $70
+  of his screen (KILLACT_NORMALANDKILLED). His box is Object_BoundBox $D (`obj_box`, the fireballs').
+- The ball: bounces at a quarter; taken (not rising): MUS1_BOSSVICTORY, DoTimeBonus, $40 ticks, then
+  Map_DoFortressFX = Var4 and `map_level_end` (cleared).
+- The picture table now has groups (`ft_quadg`: Boom Boom's $99-$9F in palette 3 are bank $4D's,
+  the Rotodisc's bank $12's) and is built at load (`ft_build`): 92 pictures, 46 slots - the slots
+  kept for them (`ft_slots`) in smb3_stage.c instead of 32. obj_t has Var6.
+- Tested (headless, 1-Fortress from column 145): he wakes (room 2304-2560, screen 2235-2555), the
+  boss song; Fire Mario's fifth fireball - the dying frame, the ball and the stars drawn; the ball
+  taken - the victory jingle, the bonus, back to SMB3's map with the lock beside the fortress gone
+  (Map_DoFortressFX 1). Super Mario's stomp - 1000, squashed, up in his spiky shell (touching it
+  hurt). The pictures at slots 400-445 of 448. Rotodiscs / Podoboos / Dry Bones drawn as before.
+- Open: SMB3's scroll lock in his room (the players can walk back out), the flying Boom Boom ($4C,
+  Worlds 2+), his ceiling's Object_BumpBlocks, the ice level's slide (Var2), the death's brick-bust
+  puff and the palette's light show (SetRotatingColor).
+
+---
+
 ## 2026-11-30 (181) - Claude (instance 2): SMB3 fortresses - Dry Bones
 
 `smb3_stage_fortress.inc`: $3F (prg002 ObjNorm_DryBones, DryBones_Draw):

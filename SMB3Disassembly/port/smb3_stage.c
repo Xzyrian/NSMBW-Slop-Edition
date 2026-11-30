@@ -175,7 +175,7 @@ static void plats_off(void);                     /* (smb3_stage_platforms.inc) *
 static void th_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram);   /* (smb3_stage_toadhouse.inc) */
 static void bt_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram, const uint8_t *wram);   /* (smb3_stage_battle.inc) */
 static void ft_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram, const uint8_t *wram);   /* (smb3_stage_fortress.inc) */
-static int ft_level_has(const uint8_t *wram);
+static int ft_level_has(const uint8_t *wram); static int ft_slots(void); static int ft_quads(void); static void ft_draw(float z);
 static int bt_quads(void);
 static void bt_draw(float z);
 static int mg_quads(void);
@@ -344,7 +344,7 @@ static int level_load(void) {
         int differs = 0;
         for (int fr = 1; fr < 4 && !differs; fr++)
             for (int y = 0; y < 16 && !differs; y++) differs = memcmp(&frame[0][((t / 16) * 16 + y) * 256 + (t % 16) * 16], &frame[fr][((t / 16) * 16 + y) * 256 + (t % 16) * 16], 64) != 0;
-        if (!differs || slot + 3 > (TEX_H_MAX / 16) * 16 - 80 - (ram[0x70A] == 7 ? 48 : 0) - ((ram[0x1E] >= 3 && ram[0x1E] <= 6) || list_has_bros(wram) ? 16 : 0) - (ft_level_has(wram) ? 32 : 0)) continue;   /* (room kept for the sprites below: ~72 slots; a Toad House's Toad, items and letters ~48 more) */
+        if (!differs || slot + 3 > (TEX_H_MAX / 16) * 16 - 80 - (ram[0x70A] == 7 ? 48 : 0) - ((ram[0x1E] >= 3 && ram[0x1E] <= 6) || list_has_bros(wram) ? 16 : 0) - (ft_level_has(wram) ? ft_slots() : 0)) continue;   /* (room kept for the sprites below: ~72 slots; a Toad House's Toad, items and letters ~48 more) */
         anim_slot[t] = (int16_t)slot; nanim++;
         for (int fr = 1; fr < 4; fr++, slot++)
             for (int y = 0; y < 16; y++) memcpy(&atlas[((slot / 16) * 16 + y) * 256 + (slot % 16) * 16], &frame[fr][((t / 16) * 16 + y) * 256 + (t % 16) * 16], 64);
@@ -1998,7 +1998,7 @@ static void proc_draw(ppc_context *ctx, uint8_t *base) {
     int nx = 0; for (int i = 0; i < NPOP; i++) nx += pops[i].on; for (int k = 0; k < NGCOIN; k++) nx += gcoins[k].on; for (int i = 0; i < NITEM; i++) nx += items[i].on && !items[i].wait;   /* (as drawn: one still in the block isn't - the count must match the quads) */ for (int i = 0; i < NBUMP; i++) nx += bumps[i].on;
     for (int i = 0; i < NBUST; i++) nx += busts[i].on * 4; for (int i = 0; i < NSCORE; i++) nx += scores[i].value ? 2 : 0;
     for (int i = 0; i < 8; i++) nx += RC_SHOWN(i) ? 3 : 0;
-    nx += objs_quads() + th_quads() + bt_quads() + mg_quads();
+    nx += objs_quads() + th_quads() + bt_quads() + mg_quads() + ft_quads();
     for (int k = 0; k < 8; k++) nx += poof.on[k] ? 2 : 0;
     int n = 1 + L.w * LH + nx;
     gcall(ctx, base, A_GXBegin, 3, 0x80, 0, 4 * n);
@@ -2078,6 +2078,7 @@ static void proc_draw(ppc_context *ctx, uint8_t *base) {
     th_draw(zt + 2.5f);                                                 /* (a Toad House's message, its item) */
     bt_draw(zt + 2.5f);                                                 /* (a battle's hammers, the poof) */
     mg_draw(zt + 2.6f);                                                 /* (Micro-Goombas) */
+    ft_draw(zt + 2.6f);                                                 /* (Boom Boom's explosion stars) */
     for (int k = 0; k < 8; k++) if (poof.on[k]) {                        /* (the poof: Player_SuitLost_DoPoof) */
         static const uint8_t pp_pat[4] = {0x47, 0x45, 0x43, 0x41};
         uint8_t pt = pp_pat[(poof.shown & 0x0C) >> 2];
