@@ -16,3 +16,4 @@ immune (every SMB3 fireball kills it).
 | E55 | SMB3: touching it from the side hurts (OA2_GNDPLAYERMOD: a player on the ground is hurt even a little above it) | shared, `obj_gndmod` | done | 1-1 death (CHANGELOG 145, 146 tests) |
 | E65 | SMB3: walks off ledges, turns at walls, climbs slopes | `norm_groundtroop`; slopes: issue #33 | done | 1-2 (CHANGELOG 146) |
 | tail | SMB3: the Raccoon's tail kills it (Enemy_Kill, 100 points) | `obj_tail` | done | - |
+| pipe | SMB3: out of a Goomba pipe (CFire_GoombaPipe, `smb3_stage_cannon.inc`): PAL3, Var1 $28 - walks out, X only (no gravity, no walls, touching still hurts), then as any Goomba; made only with the Player on the pipe's output side | `cf_goombapipe`, `norm_groundtroop` Var1 | done | 1-2's first pipe (CHANGELOG 184) |

@@ -413,8 +413,8 @@ static int level_load(void) {
     tex_h = (slot + 15) / 16 * 16;
     if (tex_h > TEX_H_MAX) { rt_log("smb3", "stage: the pictures need %d rows, %d fit - the last cut", tex_h, TEX_H_MAX); tex_h = TEX_H_MAX; }
     rt_log("smb3", "stage: %d animated tiles, texture 256 x %d", nanim, tex_h);
-    if (getenv("SMB3_STAGE_MAP"))                                        /* (testing: the solidity, rows 14-26) */
-        for (int r = 14; r < LH; r++) { char line[200]; int c; for (c = 0; c < L.w && c < 176; c++) { int k = tile_class(L.tile[r * L.w + c]), sh = slope_shape(L.tile[r * L.w + c]); line[c] = k == 2 ? '#' : k == 1 ? '=' : '.';
+    if (getenv("SMB3_STAGE_MAP"))                                        /* (testing: the solidity, rows 14-26 - or from the row given, if above 1) */
+        for (int r = atoi(getenv("SMB3_STAGE_MAP")) > 1 ? atoi(getenv("SMB3_STAGE_MAP")) : 14; r < LH; r++) { char line[200]; int c; for (c = 0; c < L.w && c < 176; c++) { int k = tile_class(L.tile[r * L.w + c]), sh = slope_shape(L.tile[r * L.w + c]); line[c] = k == 2 ? '#' : k == 1 ? '=' : '.';
             if (sh == 0x01 || sh == 0x0C || sh == 0x0D) line[c] = '/'; else if (sh == 0x02 || sh == 0x0E || sh == 0x0F) line[c] = '\\'; else if (sh == 0x05 || sh == 0x06 || sh >= 0x11) line[c] = 'v'; } line[c] = 0; rt_log("smb3", "map %2d %s", r, line); }
     if (getenv("SMB3_STAGE_BLOCKS"))                                     /* (testing: where the blocks are) */
         for (int r = 0; r < LH; r++) for (int c = 0; c < L.w; c++) { uint8_t t = L.tile[r * L.w + c]; if (t >= 0x60 && t <= 0x70) rt_log("smb3", "block %02X at %d,%d", t, c, r); }
@@ -1492,6 +1492,7 @@ static void items_touch(ppc_context *ctx, uint8_t *base, uint32_t pl, int n, flo
 }
 static uint8_t slide_start[8]; static int slide_t[8];   /* (the level starts sliding: smb3_stage_player_exec) */
 static float vs_top;                             /* (smb3_stage_camera: the view's top, level pixels - SMB3's Vert_Scroll) */
+static int test_put;                             /* (testing: SMB3_STAGE_TEST_PUT applied to this placement) */
 #include "smb3_stage_enemies.inc"
 static void sb_frame(void);
 static void abilities(ppc_context *ctx, uint8_t *base, uint32_t pl, int n, int big) {
@@ -2233,6 +2234,7 @@ static int vs_on;                                /* (vs_top: declared before smb
    bits 5-6 Level_FreeVertScroll: 0 locked low unless flying, 1 free - up and down, 2 locked
    where it began), read as the level is placed (issue #74: 1-5 is free, starting at the top) */
 static int vs_mode, vs_start = 0xEF;
+static float vs_lock;                            /* (mode 2: where it's locked) */
 void smb3_stage_camera(void) {
     if (smb3_stage_on() && map_on()) { vs_on = 0; map_camera(); return; }
     if (!smb3_stage_on() || probe || !L.placed) { vs_on = 0; return; }
@@ -2254,13 +2256,23 @@ void smb3_stage_camera(void) {
     }
     float play = h - SB_H * h / 240.0f, lowest = LH * 16 - play;
     int n = sb_first_player();
-    if (!vs_on) { vs_on = 1; vs_top = vs_start >= 0xEF ? lowest : (float)vs_start; }
+    if (!vs_on) { vs_on = 1; vs_top = vs_start >= 0xEF ? lowest : (float)vs_start; vs_lock = vs_top;
+                  if (test_put) { vs_top = atoi(getenv("SMB3_STAGE_TEST_PUT")) * 16 - 0x50; if (vs_top < 0) vs_top = 0; } }   /* (testing: the view where the player was put) */
     if (vs_top > lowest) vs_top = lowest;                                /* (the lowest moves with the zoom) */
     if (as_scrolling()) {                                                /* (auto scroll: Vert_Scroll is Level_AScrlPosV - AutoScroll_CalcPlayerY) */
         vs_top = (float)AS.posv; if (vs_top > lowest) vs_top = lowest; if (vs_top < 0) vs_top = 0;
     } else if (pp[n].on) {
         int flying = pm[n].fly != 0;
-        if (vs_mode == 2) ;                                              /* (locked where it began) */
+        if (vs_mode == 2) {                                              /* (locked where it began) */
+            /* SMB3's Mario can go on above a locked screen, unseen (1-Fortress: up the shaft and
+               along to the Warp Whistle's door). NSMBW won't keep a player more than ~96 above its
+               screen's top - it pushes him down into the tiles below, squeezed out sideways. So the
+               view follows a player above its top as SMB3's flying rule does, and goes back down to
+               its lock as he comes down; at the lock it stays */
+            float d = (float)pp[n].y - vs_top;
+            if (d < 0x10) { float st = d - 0x10; if (st < -3) st = -3; vs_top += st; if (vs_top < 0) vs_top = 0; }
+            else if (vs_top < vs_lock && d >= 0x58) { vs_top += d - 0x58; if (vs_top > vs_lock) vs_top = vs_lock; }
+        }
         else if (vs_mode == 1 || !(vs_top >= lowest && !flying)) {
             float d = (float)pp[n].y - vs_top;
             if (d < 0x30) { float st = d - 0x30; if (st < -3) st = -3; vs_top += st; if (vs_top < 0) vs_top = 0; }
@@ -2401,7 +2413,7 @@ void smb3_stage_player_draw(ppc_context *ctx, uint8_t *base, uint32_t pl) {
     }
     {   /* each player, the first time it's drawn on the placed level: up onto it (SB_LIFT) */
         int n = (int8_t)R8(pl + PL_PLR_NO);
-        if (L.placed && n >= 0 && n < 8 && !lifted[n]) { lifted[n] = 1; WF(pl + PL_POS + 4, RF(pl + PL_POS + 4) + SB_LIFT - L.dy); }   /* (- dy: on their ground, not above it - the grid's offset) */
+        if (L.placed && n >= 0 && n < 8 && !lifted[n]) { lifted[n] = 1; WF(pl + PL_POS + 4, RF(pl + PL_POS + 4) + SB_LIFT - L.dy); if (test_put) WF(pl + 0xB8 + 4, RF(pl + PL_POS + 4)); }   /* (testing: mLastPos too - the move isn't swept from where it was) */   /* (- dy: on their ground, not above it - the grid's offset) */
     }
     if (getenv("SMB3_STAGE_CAMLOG") && L.placed && (int8_t)R8(pl + PL_PLR_NO) == 0) {   /* (testing: the screen against the level) */
         static int k; uint32_t bg = R32(BG_PARAM_P);
@@ -2420,14 +2432,15 @@ void smb3_stage_player_draw(ppc_context *ctx, uint8_t *base, uint32_t pl) {
            (1-1's ground at column 2; 1-4 starts on a ledge high up) - SMB3_STAGE_TEST_X=column:
            elsewhere, testing */
         int col = (L.sx + 8) / 16; if (col < 0 || col >= L.w) col = 2;
-        { const char *e = getenv("SMB3_STAGE_TEST_X"); static int used; if (e && atoi(e) > 0 && atoi(e) < L.w && !(getenv("SMB3_STAGE_TEST_X_ONCE") && used++)) col = atoi(e); }   /* (_ONCE: the first level only) */
+        int tx_on = 0;                                                   /* (testing: SMB3_STAGE_TEST_X used for this placement - its _ROW, _XOFF, _PUT with it) */
+        { const char *e = getenv("SMB3_STAGE_TEST_X"); static int used; if (e && atoi(e) > 0 && atoi(e) < L.w && !(getenv("SMB3_STAGE_TEST_X_ONCE") && used++)) { col = atoi(e); tx_on = 1; } }   /* (_ONCE: the first level only) */
         {   const char *e = getenv("SMB3_STAGE_TEST_TILES");             /* (testing: "col,row,tile;..." changes the level) */
             for (int c, r, t, k; e && sscanf(e, "%d,%d,%x%n", &c, &r, &t, &k) == 3; e += k + (e[k] == ';'))
                 if (c >= 0 && c < L.w && r >= 0 && r < LH) { L.tile[r * L.w + c] = (uint8_t)t; nes_wram_ptr()[(c / 16) * 0x1B0 + r * 16 + c % 16] = (uint8_t)t; } }   /* (SMB3's Tile_Mem too) */
         int g = (L.sy + 8) / 16; if (g < 0) g = 0;                       /* its ground: the first tile below the player's own row */
         while (g < LH && tile_class(L.tile[g * L.w + col]) == 0) g++;
-        if (g >= LH || getenv("SMB3_STAGE_TEST_X")) { g = LH - 1; while (g > 0 && tile_class(L.tile[(g - 1) * L.w + col]) != 0) g--; }   /* (none: the column's floor, from the bottom) */
-        if (getenv("SMB3_STAGE_TEST_ROW") && getenv("SMB3_STAGE_TEST_X")) g = atoi(getenv("SMB3_STAGE_TEST_ROW"));   /* (testing: standing on that row) */
+        if (g >= LH || tx_on) { g = LH - 1; while (g > 0 && tile_class(L.tile[(g - 1) * L.w + col]) != 0) g--; }   /* (none: the column's floor, from the bottom) */
+        if (getenv("SMB3_STAGE_TEST_ROW") && tx_on) g = atoi(getenv("SMB3_STAGE_TEST_ROW"));   /* (testing: standing on that row) */
         L.lx = px - (col * 16 + 8); L.ly = -py - g * 16 - SB_LIFT;
         /* on NSMBW's 16-unit grid: its collision takes a solid unit's top (and sides) from its own
            cells, so an SMB3 tile off the grid had its floor 6 units from where NSMBW stood the
@@ -2435,7 +2448,9 @@ void smb3_stage_player_draw(ppc_context *ctx, uint8_t *base, uint32_t pl) {
            every level; worst on the one-way floors of 1-2 / 1-4). The level up to 15 units lower,
            so the players start above their ground, not in it; across to the nearest */
         {   float raw = L.ly; L.lx = floorf(L.lx / 16.0f + 0.5f) * 16.0f; L.ly = ceilf(L.ly / 16.0f) * 16.0f; L.dy = L.ly - raw; }
-        if (getenv("SMB3_STAGE_TEST_X") && getenv("SMB3_STAGE_TEST_XOFF") && col == atoi(getenv("SMB3_STAGE_TEST_X"))) WF(pl + PL_POS, px + (float)atoi(getenv("SMB3_STAGE_TEST_XOFF")));   /* (testing: that much further in the column) */
+        if (tx_on && getenv("SMB3_STAGE_TEST_XOFF")) WF(pl + PL_POS, px + (float)atoi(getenv("SMB3_STAGE_TEST_XOFF")));   /* (testing: that much further in the column) */
+        test_put = tx_on && getenv("SMB3_STAGE_TEST_PUT");
+        if (test_put) { float y = -(L.ly + atoi(getenv("SMB3_STAGE_TEST_PUT")) * 16 + SB_LIFT); WF(pl + PL_POS + 4, y); WF(pl + 0xB8 + 4, y); }   /* (testing: the level placed as usual, the player then put standing on that row - TEST_ROW moves the level instead) */
         vs_mode = nes_ram_ptr()[SMB3_Level_FreeVertScroll]; vs_start = nes_ram_ptr()[SMB3_Vert_Scroll]; vs_on = 0;
         for (int i = 0; i < 8; i++) { slide_start[i] = lvl_init_act && !stage_from_jct; slide_t[i] = 0; }
         L.placed = 1; music_level_placed(); pipe_exit_placed();

@@ -6,6 +6,45 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (185) - Claude (instance 2): World 1's tower - the Warp Whistle's secret room reached (#3); a locked view follows a player above it; no objects on SMB3's map
+
+#3's treasure box was fixed in 143 but never seen in the room. Checked now (headless, 1-Fortress):
+the room's door is at column 114 rows 5-6, at the end of a corridor (rows 4-6) above the shaft
+(columns 81-98). Through it SMB3's junction brings up 1-FA (the room at column 69); the box ($52 at
+74,24) spawns with Level_TreasureItem 12, the Warp Whistle; touched, it opens and the whistle goes
+into SMB3's inventory (slot 0); $60 frames on, back to the map (LevelEvent_TreasureBox:
+Map_ReturnStatus 0, as SMB3). Getting there needed:
+- `smb3_stage_camera`: this level's view is locked low (Level_FreeVertScroll 2). SMB3's Mario walks
+  on above a locked screen unseen; NSMBW won't keep a player more than ~96 above its screen's top -
+  it pushed him down two rows into the corridor's floor, squeezed out sideways, dead. Now in mode 2
+  the view follows a player whose top is above it (as the flying rule: up to 3 a frame) and goes back
+  down to its lock (`vs_lock`) as he comes down.
+- `objs_frame`: not on SMB3's map. Back on the map the last area's object list spawned again there:
+  the treasure room's OBJ_TREASUREBOXAPPEAR made a box ("the brothers beaten" in the map's log).
+- Testing only: SMB3_STAGE_TEST_PUT=row (with _X: the level placed as usual, the player then stood
+  on that row, mPos and mLastPos, the view there); _X's floor search, _ROW, _XOFF and _PUT now apply
+  only where _X was used (with _X_ONCE, not again in the area behind a door); SMB3_STAGE_MAP=row
+  prints the solidity from that row.
+- Seen: 1-FA's OBJ_AUTOSCROLL is kind 3 (the spike ceiling - not ported, #48).
+
+---
+
+## 2026-11-30 (184) - Claude (instance 2): SMB3 cannon fires - Goomba pipes (#37)
+
+New `smb3_stage_cannon.inc` (included by smb3_stage_enemies.inc): SMB3's cannon fire slots. IDs $BC
+and up in an object list take a slot as they spawn by scroll (CannonFire_Init: eight slots, the new
+one first, the last one's creator unspawned again; Timer $60 - a 4-way cannon's 0); each frame
+(CannonFire_UpdateAndDraw - not once the goal card's taken) each counts its timers down and does its
+kind. Done: the Goomba pipe (CFire_GoombaPipe, kinds 5 / 6): each time its Timer runs out, $70 and
+Var + 1; on three counts of four a Goomba in a free object slot (4 down to 0) at the pipe's X, 3 up -
+only with the Player on the output side; turned that way, PAL3, Var1 $28: `norm_groundtroop` walks it
+out (X only, no gravity, no walls) for $28 frames. Other kinds take their slots and are logged as not
+ported. Tested (headless, 1-2 from column 30, only the pipes spawning): both pipes in slots; Goombas
+out of the first one at its mouth every $70 frames (three of four), down the hill to Mario - they
+hurt him. The Goomba record (`interactions/goomba.md`) has the row.
+
+---
+
 ## 2026-11-30 (183) - Claude (instance 2): the fortresses' interaction record; NSMBW actions on Podoboos and Rotodiscs
 
 INTERACTIONS.md asks for a record for each new object; the fortress objects (179-182) had none.

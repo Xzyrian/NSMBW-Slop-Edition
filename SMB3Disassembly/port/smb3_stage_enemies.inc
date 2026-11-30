@@ -63,6 +63,7 @@ static void th_reset(void);                      /* (smb3_stage_toadhouse.inc) *
 static void th_frame(void);
 static void bt_reset(void);                      /* (smb3_stage_battle.inc) */
 static void ft_reset(void);                      /* (smb3_stage_fortress.inc: the explosion's stars) */
+static void cf_reset(void);                      /* (smb3_stage_cannon.inc) */
 static void mg_reset(void);                      /* (smb3_stage_micro.inc) */
 static void as_reset(void);                      /* (smb3_stage_autoscroll.inc) */
 static int obj_bro(int id);
@@ -97,7 +98,7 @@ static void objs_load_list(const uint8_t *wram) {
 }
 static uint32_t goal_pl[8]; static int goal_pose_t;   /* (the goal's players and pose time: declared again below, with the goal) */
 static void objs_reset(void) {
-    plats_off(); th_reset(); bt_reset(); ft_reset(); mg_reset(); as_reset();
+    plats_off(); th_reset(); bt_reset(); ft_reset(); cf_reset(); mg_reset(); as_reset();
     memset(ob, 0, sizeof ob); memset(fire, 0, sizeof fire); memset(&goal, 0, sizeof goal); goal_runoff = 0; memset(goal_pl, 0, sizeof goal_pl); goal_pose_t = 0; memset(kill_tally, 0, sizeof kill_tally); memset(pp, 0, sizeof pp); objs_started = 0;
     for (int i = 0; i < OL.n; i++) OL.spawned[i] = 0;
 }
@@ -446,6 +447,7 @@ static int shell_wake(obj_t *o) {
 static void norm_groundtroop(obj_t *o, int self) {   /* ObjNorm_GroundTroop (Goomba, green Troopa, hopping Paratroopa) */
     o->xvel = (o->flip & SPR_HFLIP) ? 8 : -8;    /* (GroundTroop_XVel) */
     o->frame = (o->var5 >> 2) & 1;
+    if (o->var1) { o->var1--; apply_xvel(o); o->var5++; return; }   /* (out of a Goomba pipe: X only, no gravity, no walls - smb3_stage_cannon.inc) */
     obj_move2(o);
     bump_off_others(o, self);
     o->var7 += 0x80; if (o->var7 > 0xFF) { o->var7 &= 0xFF; o->var5++; }
@@ -870,6 +872,7 @@ static int goal_card(obj_t *o, int self) {      /* 1: the level starts over (sto
 #include "smb3_stage_toadhouse.inc"
 #include "smb3_stage_battle.inc"
 #include "smb3_stage_fortress.inc"
+#include "smb3_stage_cannon.inc"
 #include "smb3_stage_micro.inc"
 #include "smb3_stage_autoscroll.inc"
 
@@ -1141,6 +1144,11 @@ static void objs_spawn_delete(float cam_l, float cam_r) {   /* (Level_ObjectsSpa
     }
     for (int k = 0; k < OL.n; k++) {
         if (!OL.spawned[k] && obj_setter(OL.id[k]) && OL.col[k] * 16 <= cam_r + 16) { OL.spawned[k] = 1; obj_set(k); continue; }   /* (its column is its setting: spawned as it comes in, then gone) */
+        if (!OL.spawned[k] && obj_cfire(OL.id[k])) {                    /* (a cannon fire: its slot as it comes in - smb3_stage_cannon.inc) */
+            int x = OL.col[k] * 16;
+            if (x + 16 >= cam_l - 16 && x <= cam_r + 16 && !(x + 16 >= cam_l && x <= cam_r)) cf_init(k);
+            continue;
+        }
         if (OL.spawned[k] || !(obj_known(OL.id[k]) || obj_platform(OL.id[k]))) continue;
         int x = OL.col[k] * 16, w = obj_platform(OL.id[k]) ? PLAT_W : 16;
         if (x + w < cam_l - 16 || x > cam_r + 16) continue;
@@ -1152,6 +1160,7 @@ static void objs_spawn_delete(float cam_l, float cam_r) {   /* (Level_ObjectsSpa
 static void objs_first_spawn(float cam_l, float cam_r) {   /* (what's on screen when the level starts: Level_ObjectsInitialSpawn) */
     for (int k = 0; k < OL.n; k++) {
         if (!OL.spawned[k] && obj_setter(OL.id[k]) && OL.col[k] * 16 <= cam_r + 16) { OL.spawned[k] = 1; obj_set(k); continue; }   /* (Level_ObjectsInitialSpawn: on screen at the start) */
+        if (!OL.spawned[k] && obj_cfire(OL.id[k])) { int x = OL.col[k] * 16; if (x + 16 >= cam_l - 16 && x <= cam_r + 16) cf_init(k); continue; }
         if (OL.spawned[k] || !(obj_known(OL.id[k]) || obj_platform(OL.id[k]))) continue;
         int x = OL.col[k] * 16; if (x + (obj_platform(OL.id[k]) ? PLAT_W : 16) < cam_l - 16 || x > cam_r + 16) continue;
         int s = 0; while (s < NOBJ && ob[s].state != OS_DEAD) s++;
@@ -1161,6 +1170,7 @@ static void objs_first_spawn(float cam_l, float cam_r) {   /* (what's on screen 
 static void objs_frame(void) {
     extern uint64_t g_frames_presented;
     if (objs_exec_frame != g_frames_presented) return;   /* (paused) */
+    if (map_on()) return;                                /* (SMB3's map: no objects - the last area's list spawned there again: a treasure room's box made on the map) */
     {   static int was; int st = (R8(EXEC_STOP_REQ) & 0x0F) != 0;
         if (st != was && getenv("SMB3_HALT_LOG")) rt_log("smb3", "objects: %s (object 0 %02X at %d, %d)", st ? "halted" : "go on", ob[0].id, ob[0].x, ob[0].y);
         was = st; }
@@ -1190,6 +1200,7 @@ static void objs_frame(void) {
         bt_frame(l, r);                                                  /* (a map brother's battle: the hammers, the treasure box) */
         mgs_frame(l, r);                                                 /* (Micro-Goombas) */
         ft_frame();                                                      /* (Boom Boom's explosion stars) */
+        cf_frame();                                                      /* (the cannon fires: Goomba pipes - smb3_stage_cannon.inc) */
     }
     for (int n = 0; n < 8; n++) if (pp[n].on && pp[n].ground) kill_tally[n] = 0;   /* (Kill_Tally: back to 0 on the ground) */
     {   static int last[NOBJ], lid[NOBJ];             /* (the log: each slot's changes of state) */
