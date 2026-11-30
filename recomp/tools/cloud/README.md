@@ -29,3 +29,15 @@ generated `out/`. Copy those three in (don't overwrite newer repo files), then r
 `make` in `source/`) and Asar 1.91 (github.com/RPGHacker/asar, tag v1.91, cmake `src`), passed as
 `NESASM=` and `ASAR=`. The tarballs are zstd: if `zstd` is missing, use Python's `zstandard`. The
 first `build_rt.sh` takes ~25 minutes on 2 cores; the SMW banks are the slow part.
+
+Performance (CHANGELOG 193):
+- `bench.sh <binary> <input> <seconds> <out> [ENV=...]` - deterministic, unpaced, null renderer: the
+  game thread as fast as it goes (a fresh copy of game/'s nand per run). Writes `<out>.log`, and
+  `<out>.hash` (memory hash per field; the A/B check - compare two builds line by line) unless
+  `NOHASH=1` (hashing takes ~60% of the time: leave it off for timings). `NSMBW_PROFILE=1` adds
+  `<out>.prof`; `python3 prof.py <binary> <out>.prof` lists it by function. The `[frametime]` lines
+  (every 10 s: average / p99 / worst) and `[perf]` lines (every 300 frames) are the timings.
+- `callers_shim.c`: who calls getenv / recvfrom so often (LD_PRELOAD).
+- Build with the Windows build's flags for profiling: `build_rt.sh` with
+  `-O2 -march=x86_64_v3 -ffp-contract=off` (zig spells it x86_64_v3) into another object dir.
+  A header change (ppc_context.h, rt.h) needs the objects deleted: the script compares only .c times.

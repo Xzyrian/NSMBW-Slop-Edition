@@ -1147,12 +1147,13 @@ static void gl_nes_fade(void) {
     gls.valid = 0; gl_cur_ok = 0;
 }
 
+void menu_frame_graph(void);                        /* (rt_menu.c: the frame-time graph, #71) */
 /* menus drawn into the EFB itself (when the frame is read back instead of shown by GL) */
 static void gl_overlay_efb(int sx, int sy, int w, int h) {
     gl_flush();
     gl_nes_fade();
     glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1);
-    ui_begin(sx * gl_scale, (EFB_H - (sy + h)) * gl_scale, w * gl_scale, h * gl_scale, SW, SH); menu_draw(); ui_end();
+    ui_begin(sx * gl_scale, (EFB_H - (sy + h)) * gl_scale, w * gl_scale, h * gl_scale, SW, SH); menu_draw(); menu_frame_graph(); ui_end();
     glEnable(GL_SCISSOR_TEST);
 }
 
@@ -1182,7 +1183,7 @@ static int gl_present(int sx, int sy, int w, int h) {
         glDisable(GL_SCISSOR_TEST); glColorMask(1, 1, 1, 1);
         if (pw != cw || ph != ch) { glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }   /* bars */
         glBlitFramebuffer(sx * gl_scale, (EFB_H - (sy + h)) * gl_scale, (sx + w) * gl_scale, (EFB_H - sy) * gl_scale, px, py, px + pw, py + ph, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-        ui_begin(px, py, pw, ph, cw, ch); menu_draw(); ui_end();     /* in-game menus on top */
+        ui_begin(px, py, pw, ph, cw, ch); menu_draw(); menu_frame_graph(); ui_end();     /* in-game menus on top (and the frame graph) */
         glEnable(GL_SCISSOR_TEST);
         glBindFramebuffer(GL_FRAMEBUFFER, gl_fbo);
         gls.valid = 0;

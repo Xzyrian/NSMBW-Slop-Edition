@@ -60,7 +60,10 @@ static void prof_write(void) {
     char p[1200]; snprintf(p, sizeof p, "%s/nsmbw_profile.txt", g_root);
     FILE *f = fopen(p, "w"); if (!f) return;
     fprintf(f, "# samples %llu\n", (unsigned long long)lprof_samples);
-    for (int i = 0; i < LPROF_N; i++) if (lprof_cnt[i] >= 2) fprintf(f, "%u %lX 0 0\n", lprof_cnt[i], (unsigned long)lprof_pc[i]);
+    for (int i = 0; i < LPROF_N; i++) if (lprof_cnt[i] >= 1) fprintf(f, "%u %lX 0 0\n", lprof_cnt[i], (unsigned long)lprof_pc[i]);
+    {   /* the process's mappings, so samples in shared libraries (libc, libm) can be named */
+        FILE *m = fopen("/proc/self/maps", "r"); char line[512];
+        if (m) { while (fgets(line, sizeof line, m)) if (strstr(line, " r-xp ")) fprintf(f, "#map %s", line); fclose(m); } }
     fclose(f);
 }
 static void prof_term(int sig) { (void)sig; prof_write(); _exit(0); }

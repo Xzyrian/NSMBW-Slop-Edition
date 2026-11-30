@@ -134,6 +134,11 @@ static void open_port(void) {
 }
 /* every update (rt_remotes.c) */
 void dummies_poll(void) {
+    /* (called at every poll point - tens of thousands of times a second: the socket is read at
+       most every 2 ms, a system call each time otherwise; the tool sends every 0.5 s) */
+    static uint64_t last_ns; uint64_t now_ns = rt_now_ns();
+    if (now_ns - last_ns < 2000000ull) return;
+    last_ns = now_ns;
     open_port();
     if (dsk == DBAD) return;
     for (int k = 0; k < 32; k++) {

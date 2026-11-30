@@ -191,6 +191,9 @@ static const struct { const char *key; int def; const char *help; } setting_defs
     {"net_port", 41790, "online: the UDP port you host on (forward it on your router)"},
     {"net_rollback", 1, "online (host): 1 = rollback (your own buttons act at once, the others' are guessed and corrected), 0 = lockstep"},
     {"net_input_delay", 0, "online (host): input delay in video fields (17 ms each). Rollback: 0 = none (default), 1-8; lockstep: 0 = automatic from the pings, 1-15"},
+    /* performance (#71: rt_gxrender.c frametime_tick, rt_menu.c frame_graph_draw) */
+    {"frame_graph", 0, "1 = show a graph of the last frames' times in the bottom-left corner (dark: the game's own code)"},
+    {"frametime_log", 0, "log every frame slower than this many ms to nsmbw_log.txt, with where the time went (0 = only the first 400 over 18 ms)"},
     /* updates (rt_update.c) */
     {"discord_presence", 1, "1 = show what you're playing on your Discord profile (when the Discord app is running), 0 = off"},
     {"update_check", 1, "1 = look for a new version of the game at start (and download it), 0 = never"},

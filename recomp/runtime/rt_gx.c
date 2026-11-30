@@ -121,9 +121,13 @@ static void load_bp(uint32_t v) {
 static uint8_t fifo[1 << 20]; static uint32_t fifo_len;
 uint64_t g_gx_draws RT_LOCAL, g_gx_cmds RT_LOCAL;
 
-/* parse commands from p[0..len); returns bytes consumed (stops at an incomplete command) */
+/* parse commands from p[0..len); returns bytes consumed (stops at an incomplete command; at
+   depth 0 its full size goes in parse_wait, so the FIFO isn't parsed again until it's all there -
+   a large draw arrives in many 32-byte writes, and each used to re-parse its header) */
+static uint32_t parse_wait;
 static uint32_t parse(const uint8_t *p, uint32_t len, int depth) {
     uint32_t o = 0;
+    if (!depth) parse_wait = 0;
     while (o < len) {
         uint8_t cmd = p[o];
         uint32_t need;
@@ -141,7 +145,7 @@ static uint32_t parse(const uint8_t *p, uint32_t len, int depth) {
             static int warned; if (warned++ < 8) rt_log("gx", "unknown FIFO opcode %02X (skipping byte)", cmd);
             o++; continue;
         }
-        if (len - o < need) break;
+        if (len - o < need) { if (!depth) parse_wait = need; break; }
         const uint8_t *q = p + o + 1;
         uint32_t w = ((uint32_t)q[0] << 24) | (q[1] << 16) | (q[2] << 8) | q[3];
         g_gx_cmds++;
@@ -198,7 +202,7 @@ void gx_fifo_write(uint32_t v, int size) {
     if (fifo_dump) { for (int i = size - 1; i >= 0; i--) fputc((uint8_t)(v >> (8 * i)), fifo_dump); fflush(fifo_dump); }
     if (sink_linked) {                                       /* executed (batched: commands can span writes) */
         for (int i = size - 1; i >= 0; i--) fifo[fifo_len++] = (uint8_t)(v >> (8 * i));
-        if (fifo_len >= 32 || fifo_len >= sizeof fifo - 8) execute_pending();
+        if ((fifo_len >= 32 && fifo_len >= parse_wait) || fifo_len >= sizeof fifo - 8) execute_pending();
         return;
     }
     if (!sink_on) return;                                    /* (no CPU FIFO: the hardware drops it too) */
@@ -259,7 +263,7 @@ void hle_GXGetGPStatus(ppc_context *ctx, uint8_t *base) {
 void hle_GXTokenInterruptHandler(ppc_context *ctx, uint8_t *base) { pe_regs[0x0A / 2] &= ~4; pe_update_irq(); orig_GXTokenInterruptHandler(ctx, base); }
 void hle_GXFinishInterruptHandler(ppc_context *ctx, uint8_t *base) { pe_regs[0x0A / 2] &= ~8; pe_update_irq(); orig_GXFinishInterruptHandler(ctx, base); }
 /* GXAbortFrame (fn_801C4B70): reset the graphics pipe - here: drop what wasn't executed */
-void hle_fn_801C4B70(ppc_context *ctx, uint8_t *base) { (void)ctx; (void)base; fifo_len = 0; }
+void hle_fn_801C4B70(ppc_context *ctx, uint8_t *base) { (void)ctx; (void)base; fifo_len = 0; parse_wait = 0; }
 
 void gx_init(void) {
     memset(&gx, 0, sizeof gx);
