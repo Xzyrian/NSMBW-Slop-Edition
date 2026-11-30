@@ -140,7 +140,7 @@ static void pipe_frame(uint32_t pl, int n, int big, float px, float py, float h)
         for (int i = 0; i < 8; i++) kept_rest[i] = (int)R32(MOD_PY_REST + 4 * (uint32_t)i);
         for (int k = 0; k < 8; k++) if (pp[k].on && pp[k].pl) {           /* (each player's power-up kept into the other area - daPyMng_c::mPlayerMode by character, as NSMBW's own area change keeps it) */
             uint32_t t = R32(pp[k].pl + 5332);
-            if (t < 8) W32(0x8185E95Cu + 4 * t, R32(pp[k].pl + PL_MODE));
+            if (t < 8) W32(GROW_daPyMng_mPlayerMode + 4 * t, R32(pp[k].pl + PL_MODE));
         }
         keep_rest = 1; jct_restart = 1; L.ok = 0;
         rt_log("smb3", "pipe: the other area (tileset %d) - SMB3's Mario at %d, %d", S3(SMB3_Level_Tileset), S3(SMB3_Player_XHi) << 8 | S3(SMB3_Player_X), S3(SMB3_Player_YHi) << 8 | S3(SMB3_Player_Y));

@@ -1,6 +1,7 @@
 /* gm_d_continue.c - dContinue_c: continue-menu layout, counters, card layout,
  * effects and terminal menu states (track B, gm_i2.h). */
 #include "gm_i2.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE
 
 /* Calls between methods enter through their generated HLE entry points. */
@@ -97,7 +98,7 @@ static uint32_t cont_create(GM_CTX, gptr self) {
 static void cont_setPlayerInfo(GM_CTX, gptr self) {
     I2_FN(0x81818D68u);
     R(4) = 0x81850000u; NV_R(30, self); R(3) = 0x81860000u;
-    NV_R(22, R(30) + 971); NV_R(23, R(4) + 7564); NV_R(24, R(3) - 5828);
+    NV_R(22, R(30) + 971); NV_R(23, GROW_daPyMng_mRest); NV_R(24, GROW_daPyMng_mPlayerType);
     NV_R(25, R(30) + 936); NV_R(26, 1); NV_R(27, 8); NV_R(28, 0); NV_R(29, 0);
     gm_set_u32(R(30) + 676, R(28));
     do {
@@ -263,8 +264,8 @@ static void cont_executeRestCountUp(GM_CTX, gptr self) {
 static void cont_finalizeRestCountUp(GM_CTX, gptr self) {
     I2_FN(0x81819378u);
     R(4) = 0x81850000u; R(5) = 0x81850000u; R(6) = 0x81860000u; R(7) = 0x81860000u;
-    NV_R(26, self + 971); R(3) = R(4) + 7564; R(4) = R(5) - 15160; NV_R(22, R(3) - 4); R(4) -= 4;
-    NV_R(24, R(7) - 5796); NV_R(25, R(6) - 5764); NV_R(27, 5); NV_R(28, 0x80430000u);
+    NV_R(26, self + 971); R(3) = GROW_daPyMng_mRest; R(4) = R(5) - 15160; NV_R(22, R(3) - 4); R(4) -= 4;
+    NV_R(24, GROW_daPyMng_mPlayerMode); NV_R(25, GROW_daPyMng_mCreateItem); NV_R(27, 5); NV_R(28, 0x80430000u);
     NV_R(29, 0); NV_R(30, 8); NV_R(23, 0);
     do {
         R(26)++; R(3) = gm_u8(R(26)); NV_R(21, R(4) + 4); CMPU(R(3), 1);

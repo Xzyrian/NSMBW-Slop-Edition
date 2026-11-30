@@ -15,6 +15,7 @@
  * code calls either way. Which functions are on and how they were verified: see the list before
  * the entry points at the end. */
 #include "gm_i2.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 #include "rt_powerup.h"                      /* (the new power-ups: pu_tab for the game's 7-entry tables) */
 RT_STATE_FILE                                   /* (game code: its variables are part of a save state) */
 
@@ -129,8 +130,8 @@ RT_STATE_FILE                                   /* (game code: its variables are
 #define RUMBLE_PROPEL_FLY   0x803250ECu /* "***---***---*----**-----*----**-----*-----**-----*" */
 #define STATE_PLAYER_EAT    0x80376530u /* dAcPy_c::StateID_PlayerEat */
 #define STATE_DEMO_IN_DOOR  0x80376670u /* dAcPy_c::StateID_DemoInDoor */
-#define PY_REST_MOD         0x81851D8Cu /* daPyMng_c::mRest[8] (the module's) */
-#define PY_TYPE_MOD         0x8185E93Cu /* daPyMng_c::mPlayerType[8] (the module's) */
+#define PY_REST_MOD         GROW_daPyMng_mRest /* daPyMng_c::mRest[8] (the module's) */
+#define PY_TYPE_MOD         GROW_daPyMng_mPlayerType /* daPyMng_c::mPlayerType[8] (the module's) */
 #define PY_REST_GAME        0x80354E90u /* (the game's own arrays, without the module) */
 #define PY_TYPE_GAME        0x80354E60u
 /* profiles */

@@ -8,6 +8,7 @@
  * switchable (RT_GM_VERIFY=orig:<names>). */
 
 #include "gm.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 #include "gm_nv.h"
 
 #define R(n) ctx->r[n]
@@ -4240,7 +4241,7 @@ L_8180AC08:;
 /* mod__Z32CheckIfContinueShouldBeActivatedv (mod__Z32CheckIfContinueShouldBeActivatedv, 52 bytes) */
 static void mj_mod__Z32CheckIfContinueShouldBeActivated_0b094(GM_CTX) {
     R(3) = (0 + 0x81850000u);
-    R(3) = (R(3) + 7564);
+    R(3) = GROW_daPyMng_mRest;
     R(3) = (R(3) + -4);
     R(4) = (0 + 0);
 L_8180B0A4:;
@@ -9098,7 +9099,7 @@ L_81818798:;
 /* mod_fn_2_60D0 (mod_fn_2_60D0, 60 bytes) */
 static void mj_mod_fn_2_60D0_189f4(GM_CTX) {
     R(4) = (0 + 0x81850000u);
-    { uint32_t ea_ = R(4) + 7564; R(5) = ld32(base, ea_); R(4) = ea_; }
+    { uint32_t ea_ = GROW_daPyMng_mRest; R(5) = ld32(base, ea_); R(4) = ea_; }
     R(6) = (0 + 6);
     st32(base, (R(3) + 652), R(6));
     st32(base, (R(3) + 660), R(6));
@@ -14205,7 +14206,7 @@ static void mj_mod_fn_4_4F2B0_2bf34(GM_CTX) {
     uint32_t lr = ctx->lr; gptr f = gm_frame_sp; (void)lr; (void)f;
     R(0) = ctx->lr;
     R(4) = (0 + 0x81850000u);
-    R(4) = (R(4) + 7564);
+    R(4) = GROW_daPyMng_mRest;
     R(23) = (R(4) + -4);
     R(24) = (0 + 2);
     R(25) = (0 + 0);

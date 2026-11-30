@@ -6,6 +6,41 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (193) - Claude (instance 2): more players, stage 1 - players 9-32 exist in a level
+
+Goal now 32 players (user: "max 32"); local play stays 8. docs/MORE_PLAYERS.md.
+- tools/link_mod.py grows the module's 16 daPyMng_c tables (entry, player / Yoshi IDs, course-in
+  list, Yoshi colour / fruit, type, and the by-character mode, create item, coin, rest, death
+  count; quake, star time / count) to MAX_PLAYERS = 32 entries at 0x81868000 (GROW_BUF - the
+  loader's scratch ends at 0x81862D00; rt_mod.c now checks it stays below). 502 relocations
+  follow. "table - element" pointers (the lwzu loop idiom) are the same address as the word
+  before (mActPlayerInfo's low word at 0x8185E88C): the instruction decides (grow_idiom; a lis
+  follows its lo half: ha_partner). Checked with capstone (in the cloud only): no unrelocated
+  base+displacement reaches into a moved table. out/mod_grow.h (generated): GROW_<table>,
+  MAX_PLAYERS, LOCAL_PLAYERS and the initialised tables' values (mRest's 5s), copied in by
+  mod_load. The game's own patches to call the module's tables picked the new addresses up
+  by themselves (they're relocated data).
+- Native code naming the old addresses (88 places in 22 files + SMB3 / SMW, as 0x8185E93Cu,
+  (0x81860000u - 5828), and 12 split "R(n) = 0x81860000u ... R(n) - 5764" forms) now uses GROW_*.
+  Search tools: /home/claude/mp/oldrefs.py-style (hex and base +/- decimal) - the split forms
+  need a register-level look.
+- gm_py_mng.c: RT_TEST_EXTRA_PLAYERS=n enters players 9..8+n (characters p % 8 for now);
+  createCourseInit creates players 9-32 after the original 8 (16 apart, player 1's flags);
+  executeLastPlayer / executeLastAll run on past 8 - without that a player's model is never
+  placed (its matrix stays unset: invisible). Both only when a player 9+ takes part
+  (py_more_players), so up to 8 players run exactly as before.
+- RT_TRACE_EXTRA=1: logs players 9+ running (rt_dummies.c) and their model draws (rt_retro.c).
+- Dummies: the character select tries are per dummy now (two failed presses, then a step right).
+Tested (headless): 2 players + player 9 in 1-1: player 9 falls in, lands, walks, drawn as a
+second Mario. 2 + 24 extra (32): created, run, no crash, similar fps. 3 bots (8-player regression):
+Luigi / Ala Gold / Buckenberry, play 1-1 as before.
+Not yet: players 9+ have no controller (dGameKey_c / dRemoconMng_c arrays are inside objects);
+they share the 8 characters' lives (one dying costs the real one's); extras of characters not in
+the game start in bubbles; camera, HUD, enemies' player loops, ~40 other player-manager loops.
+Next: stage 2 (characters 8-31) and the controller path for 9+.
+
+---
+
 ## 2026-11-30 (192) - Claude (instance 2): more than 8 players - audit and plan
 
 User: raise the player cap (online / dummies), local play stays at 8. docs/MORE_PLAYERS.md has

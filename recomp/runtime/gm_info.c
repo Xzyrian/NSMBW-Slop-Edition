@@ -6,6 +6,7 @@
  * appended fields for players 5-8 at the end of the class (offsets below from its compiled code).
  * Functions the module doesn't replace stay the game's. */
 #include "gm_i2.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE                                   /* (game code: its variables are part of a save state) */
 
 /* ---- dInfo_c (the instance, dInfo_c::m_instance) ---- */
@@ -42,12 +43,12 @@ RT_STATE_FILE                                   /* (game code: its variables are
 
 /* ---- other classes' statics */
 #define DSAVEMNG_INSTANCE       0x8042A040u /* dSaveMng_c::m_instance */
-#define DAPYMNG_PLAYER_ENTRY    0x8185E890u /* daPyMng_c::mPlayerEntry[8] (s32; the module's) */
-#define DAPYMNG_PLAYER_TYPE     0x8185E93Cu /* daPyMng_c::mPlayerType[8]: player -> character */
-#define DAPYMNG_PLAYER_MODE     0x8185E95Cu /* daPyMng_c::mPlayerMode[8 characters] */
-#define DAPYMNG_CREATE_ITEM     0x8185E97Cu /* daPyMng_c::mCreateItem[8 characters] */
-#define DAPYMNG_COIN            0x8185E99Cu /* daPyMng_c::mCoin[8 characters] */
-#define DAPYMNG_REST            0x81851D8Cu /* daPyMng_c::mRest[8 characters] (initialised data) */
+#define DAPYMNG_PLAYER_ENTRY    GROW_daPyMng_mPlayerEntry /* daPyMng_c::mPlayerEntry[8] (s32; the module's) */
+#define DAPYMNG_PLAYER_TYPE     GROW_daPyMng_mPlayerType /* daPyMng_c::mPlayerType[8]: player -> character */
+#define DAPYMNG_PLAYER_MODE     GROW_daPyMng_mPlayerMode /* daPyMng_c::mPlayerMode[8 characters] */
+#define DAPYMNG_CREATE_ITEM     GROW_daPyMng_mCreateItem /* daPyMng_c::mCreateItem[8 characters] */
+#define DAPYMNG_COIN            GROW_daPyMng_mCoin /* daPyMng_c::mCoin[8 characters] */
+#define DAPYMNG_REST            GROW_daPyMng_mRest /* daPyMng_c::mRest[8 characters] (initialised data) */
 #define DAPYMNG_SCORE           0x80429CC0u /* daPyMng_c::mScore */
 #define DEFAULT_PLAYER_TYPES    0x81849BE4u /* dMj2dGame_c::scDefaultPlayerTypes[8] */
 #define START_GAME_INFO_STAGE   (0x80315B90u + 13)   /* dInfo_c::m_startGameInfo.stage1.stage (u8) */

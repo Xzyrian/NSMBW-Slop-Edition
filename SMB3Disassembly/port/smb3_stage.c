@@ -16,6 +16,7 @@
  * Placed so that SMB3's start (column 2, on the ground) is where the course puts player 1.
  * No SMB3 enemies, blocks or items yet; no end of level. SMB3_STAGE_PROBE=1: NSMBW's own tiles
  * stay, and the unit flags of the course's tiles are logged (to read NSMBW's flag values). */
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 #include "rt.h"
 #include "smb3.h"
 #include "nes.h"
@@ -49,10 +50,10 @@ extern int smb3_start_at_map;
 #define G_DINFO         (0x80430000u - 24708)    /* dInfo_c::m_instance */
 #define PL_POS          0x0AC
 /* the players a level starts with (as the world map's startGame sets them: gm_d_wm_player.c) */
-#define WP_ENTRY_TABLE  (0x81860000u - 6000)     /* u32 x 8: in the level */
-#define MOD_PY_REST      0x81851D8Cu            /* daPyMng_c::mRest[8] */
-#define WP_ACTIVE_TABLE (0x81860000u - 5828)     /* u32 x 8: their order */
-#define WP_SCENE_TABLE  (0x81860000u - 5796)     /* u32 x 8: power-up, by that order */
+#define WP_ENTRY_TABLE  (GROW_daPyMng_mPlayerEntry)     /* u32 x 8: in the level */
+#define MOD_PY_REST      GROW_daPyMng_mRest            /* daPyMng_c::mRest[8] */
+#define WP_ACTIVE_TABLE (GROW_daPyMng_mPlayerType)     /* u32 x 8: their order */
+#define WP_SCENE_TABLE  (GROW_daPyMng_mPlayerMode)     /* u32 x 8: power-up, by that order */
 /* memory of ours: the top of the Game Select picture area (rt_gamesetup.c GP_MEM_END) */
 #define SM_MEM          0x818C0000u
 #define SM_PROC         (SM_MEM + 0x0000)

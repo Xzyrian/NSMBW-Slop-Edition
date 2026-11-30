@@ -27,6 +27,7 @@
  * Hooks (hle_funcs.txt): dAcPy_c::executeMain, draw, setJump; daPlBase_c's speed/position
  * step (posMove for players); the wall slide check, setHipAttackAction, dAcPyKey_c::triggerShakeJump. */
 #include "rt.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 #include "smb3_stage.h"                         /* ../SMB3Disassembly/port */
 #include "smb1_mario.h"
 #include "smb3_physics.h"
@@ -1205,8 +1206,8 @@ void hle_fn_80145A60(ppc_context *ctx, uint8_t *base) {
 #define MDL_MTX         0x0D8       /* MTX34: where it is drawn */
 #define MDL_SCENE       0x180       /* dPyMdlMng_c::SceneType_e: 0 level, 1 world map, 2 select figure */
 #define A_MDL_SCALES    0x80370DA8u /* float[]: each model's scale in levels */
-#define MOD_PY_TYPE     0x8185E93Cu /* daPyMng_c::mPlayerType[8] (by player) */
-#define MOD_PY_MODE     0x8185E95Cu /* daPyMng_c::mPlayerMode[8] (by type) */
+#define MOD_PY_TYPE     GROW_daPyMng_mPlayerType /* daPyMng_c::mPlayerType[8] (by player) */
+#define MOD_PY_MODE     GROW_daPyMng_mPlayerMode /* daPyMng_c::mPlayerMode[8] (by type) */
 #define RM_MPROC        (RETRO_MEM + 0x0400)   /* 16 x 0x10: one draw proc per model */
 #define RM_MVTABLE      (RETRO_MEM + 0x0140)
 #define RM_IDMTX        (RETRO_MEM + 0x02A0)   /* identity MTX34 */
@@ -1281,6 +1282,8 @@ static void native_mproc_draw_opa(ppc_context *ctx, uint8_t *base) { mproc_draw(
 /* dPyMdlMng_c::draw */
 void hle_draw__11dPyMdlMng_cFv(ppc_context *ctx, uint8_t *base) {
     uint32_t mng = ctx->r[3], mdl = R32(mng + 4);
+    if (getenv("RT_TRACE_EXTRA")) {   /* (players 9+: docs/MORE_PLAYERS.md) */
+        int pn = mdl ? (int8_t)R8(mdl + 0x150) : -1; static uint64_t t; if (pn >= 8 && g_frames_presented - t >= 30) { t = g_frames_presented; rt_log("players", "player %d's model draws (mng %08X mdl %08X)", pn + 1, mng, mdl); } }
     int slot = mdl && R32(mng + 8) ? smb1_slot_of_model(mdl) : -1;
     msprite_t *m = slot >= 0 ? ms_of(mng, 1) : NULL;
     if (!m) { orig_draw__11dPyMdlMng_cFv(ctx, base); return; }

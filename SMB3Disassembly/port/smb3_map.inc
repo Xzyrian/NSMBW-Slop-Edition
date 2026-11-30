@@ -267,7 +267,7 @@ static int stage_start_game(ppc_context *ctx, uint8_t *base);
    it (SMB3's one Player is player 1's: who else gets a map item in multiplayer is #27's to say).
    SMB3's suits as power-ups: Super, Fire, the Leaf, the Frog; the Tanooki as the Leaf (no statue
    yet), the Hammer suit as Fire (no hammers yet) - placeholders till they exist. */
-#define WP_CHAR_MODES 0x8185E95Cu               /* (daPyMng_c's power-up by character: WP_SCENE_TABLE) */
+#define WP_CHAR_MODES GROW_daPyMng_mPlayerMode               /* (daPyMng_c's power-up by character: WP_SCENE_TABLE) */
 static int suit_of_mode(uint32_t m) { return m == PU_SMALL || m == PU_MINI ? 0 : m == PU_FIRE || m == PU_ICE ? 2 : m == PU_RACCOON ? 3 : m == PU_FROG ? 4 : 1; }
 static int mode_of_suit(int s, uint32_t *m) {
     static const uint32_t M[7] = {PU_SMALL, PU_SUPER, PU_FIRE, PU_RACCOON, PU_FROG, PU_RACCOON, PU_FIRE};

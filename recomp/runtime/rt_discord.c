@@ -15,6 +15,7 @@
  * The image keys (large "logo", small = the character's id, e.g. "mario") are the art assets
  * uploaded to that application. docs/DISCORD.md. Not part of save states (host-side only). */
 #include "rt.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 #include "rt_version.h"
 #include "smb3.h"                               /* ../SMB3Disassembly/port */
 #include "smw.h"                                /* ../SMWDisassembly/port */
@@ -152,7 +153,7 @@ static void *conn_thread(void *arg)
 #define G_GAME_MODE        0x8042A204u      /* dScStage_c::m_gameMode (2 = title) */
 #define G_STAGE_INSTANCE   0x8042A1C8u      /* dScStage_c::m_instance: +0x120C world, +0x120D stage */
 #define G_WMAP_WORLD       0x8042A24Du      /* dScWMap_c::m_WorldNo */
-#define MOD_PY_ENTRY       0x8185E890u      /* daPyMng_c::mPlayerEntry[8] */
+#define MOD_PY_ENTRY       GROW_daPyMng_mPlayerEntry      /* daPyMng_c::mPlayerEntry[8] */
 enum { SC_WORLD_MAP = 3, SC_STAGE = 5, SC_OPENING = 8, SC_GAME_SETUP = 10 };
 const char *chars_name(int c);
 int chars_of_player(int n);

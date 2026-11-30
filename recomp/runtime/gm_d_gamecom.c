@@ -2,6 +2,7 @@
  * Track B (gm_i2.h, docs/DECOMP.md), instance 2. All layout and manager objects remain
  * in big-endian guest memory. */
 #include "gm_i2.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE
 
 #define GC_INFO       (0x80430000u - 24708)
@@ -14,7 +15,7 @@ static void gc_createSmallScore(GM_CTX) {
     if (CR_BIT(ctx, 2)) R(7) = 8;
     else {
         if (CMPS(R(5), 7) > 0) return;
-        R(3) = i2_rotl(R(5), 2) & 0xFFFFFFFCu; R(5) = 0x81860000u - 5828;
+        R(3) = i2_rotl(R(5), 2) & 0xFFFFFFFCu; R(5) = GROW_daPyMng_mPlayerType;
         R(7) = gm_u32(R(5) + R(3));
     }
     R(3) = gm_u32(0x80430000u - 23856); CMPU(R(6), 0); R(5) = R(8); R(6) = R(7);
