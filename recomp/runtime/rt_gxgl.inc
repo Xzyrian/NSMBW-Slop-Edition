@@ -709,11 +709,11 @@ static void gl_draw(int prim, int vat, uint32_t count, const uint8_t *data) {
     static vtx *v; static uint32_t vcap;
     if (count > vcap) { vcap = count * 2; v = realloc(v, sizeof(vtx) * vcap); }
     const uint8_t *p = data;
-    extern uint64_t g_perf_xform_ns; uint64_t tx0 = rt_now_ns();
+    extern uint64_t g_perf_xform_ns; extern int g_time_this_draw; uint64_t tx0 = g_time_this_draw ? rt_now_ns() : 0;   /* (sampled: gx_render_draw) */
     {   static int slow = -1; if (slow < 0) slow = getenv("RT_SLOWXFORM") != NULL;   /* (testing: the per-vertex path) */
         if (slow) for (uint32_t i = 0; i < count; i++) { rawv r; decode_vertex(vat, &p, &r); transform_vertex(&r, &v[i]); }
         else xform_batch(vat, count, data, v); }
-    g_perf_xform_ns += rt_now_ns() - tx0;
+    if (g_time_this_draw) g_perf_xform_ns += (rt_now_ns() - tx0) * 16;
     float sx = xf_f(0x101A), sy = xf_f(0x101B), sz = xf_f(0x101C), ox = xf_f(0x101D), oy = xf_f(0x101E), oz = xf_f(0x101F);
     float so_x = (float)((bp(0x59) & 0x3FF) * 2) - 342.0f, so_y = (float)(((bp(0x59) >> 10) & 0x3FF) * 2) - 342.0f;
     float bx = ox - 342.0f - so_x, by = oy - 342.0f - so_y;

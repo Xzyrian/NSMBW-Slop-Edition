@@ -1165,11 +1165,25 @@ static int gl_present(int sx, int sy, int w, int h);
 static void gl_copy_to_texture(int sx, int sy, int w, int h, uint32_t dest, int fmt, int intensity, int half);
 static int gl_copy_into_texture(int sx, int sy, int w, int h, uint32_t dest, int fmt, int stride_bytes);
 static void gx_render_draw_impl(int prim, int vat, uint32_t count, const uint8_t *data);
+/* Draw time is measured on every 16th draw and counted 16 times (a level has ~8,000 draws a
+   frame: reading the clock around each one cost ~4% of the frame). Texture decodes and shader
+   compiles in the others are still counted in full (they're timed where they happen). */
+int g_time_this_draw;
 void gx_render_draw(int prim, int vat, uint32_t count, const uint8_t *data) {
-    uint64_t t = rt_now_ns();
+    static uint32_t seq;
     g_perf_drawcount++;
-    gx_render_draw_impl(prim, vat, count, data);
-    g_perf_draw_ns += rt_now_ns() - t;
+    if (!(++seq & 15)) {
+        uint64_t s0 = g_compile_ns + g_decode_ns, t = rt_now_ns();
+        g_time_this_draw = 1;
+        gx_render_draw_impl(prim, vat, count, data);
+        g_time_this_draw = 0;
+        uint64_t dt = rt_now_ns() - t, sp = g_compile_ns + g_decode_ns - s0;
+        g_perf_draw_ns += dt > sp ? (dt - sp) * 16 + sp : dt;
+    } else {
+        uint64_t s0 = g_compile_ns + g_decode_ns;
+        gx_render_draw_impl(prim, vat, count, data);
+        g_perf_draw_ns += g_compile_ns + g_decode_ns - s0;
+    }
 }
 int g_null_render;                                           /* NSMBW_RENDERER=null: draw nothing (logic/timing tests; also labels the Windows title) */
 static void gx_render_draw_impl(int prim, int vat, uint32_t count, const uint8_t *data) {
@@ -1268,6 +1282,53 @@ static void write_tex_texel(uint8_t *dst, int fmt, int x, int y, int w, uint32_t
     case 11: blk[i * 2] = g; blk[i * 2 + 1] = r; break;
     case 12: blk[i * 2] = b; blk[i * 2 + 1] = g; break;
     }
+}
+
+static inline uint32_t ec_avg4(uint32_t s0, uint32_t s1, uint32_t s2, uint32_t s3) {
+    uint32_t c = 0; for (int sh = 0; sh < 32; sh += 8) c |= (((s0 >> sh & 255) + (s1 >> sh & 255) + (s2 >> sh & 255) + (s3 >> sh & 255)) / 4) << sh;
+    return c;
+}
+/* EFB -> texture on the CPU (the software / null renderers, and GL copies that must land in RAM at
+   another stride): the texel layout as GX's EFB copy writes it, a format at a time with the block arithmetic done
+   by shifts (it was per texel, with divisions and the format switch inside: most of a copy's time) */
+static void encode_copy(uint8_t *dst, int fmt, int dw, int dh, int vw, const uint32_t *E, int sx, int sy, int half, int intensity) {
+    static const int lbw[16] = {3, 3, 3, 2, 2, 2, 2, 3, 3, 3, 2, 2, 2, -1, -1, -1};
+    static const int lbh[16] = {3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, -1, -1, -1};
+    int ltw = lbw[fmt & 15], lth = lbh[fmt & 15]; if (ltw < 0) return;
+    int tw = 1 << ltw, th = 1 << lth, bpb = (fmt == 6) ? 64 : 32;
+    int blocks_x = (vw + tw - 1) >> ltw;
+#define EC_PIXEL(x, y) (half ? ec_avg4(E[(sy + 2 * (y)) * EFB_W + sx + 2 * (x)], E[(sy + 2 * (y)) * EFB_W + sx + 2 * (x) + 1], \
+                                       E[(sy + 2 * (y) + 1) * EFB_W + sx + 2 * (x)], E[(sy + 2 * (y) + 1) * EFB_W + sx + 2 * (x) + 1]) \
+                              : E[(sy + (y)) * EFB_W + sx + (x)])
+#define EC_LOOP(BODY) \
+    for (int y = 0; y < dh; y++) { \
+        uint8_t *rowblk = dst + (size_t)((y >> lth) * blocks_x) * bpb; int ly = y & (th - 1); \
+        for (int x = 0; x < dw; x++) { \
+            uint32_t c = EC_PIXEL(x, y); \
+            uint8_t *blk = rowblk + (size_t)(x >> ltw) * bpb; int lx = x & (tw - 1), i = ly * tw + lx; \
+            uint8_t r = c >> 16, g = c >> 8, b = c, a = c >> 24; (void)r; (void)g; (void)b; (void)a; (void)lx; \
+            BODY; } }
+#define EC_LUM (intensity ? (uint8_t)(((r * 66 + g * 129 + b * 25 + 128) >> 8) + 16) : r)
+    switch (fmt) {
+    case 0: EC_LOOP({ uint8_t v = EC_LUM >> 4; if (lx & 1) blk[i / 2] = (blk[i / 2] & 0xF0) | v; else blk[i / 2] = (blk[i / 2] & 0x0F) | (v << 4); }) break;
+    case 1: EC_LOOP(blk[i] = EC_LUM) break;
+    case 2: EC_LOOP(blk[i] = (a & 0xF0) | (EC_LUM >> 4)) break;
+    case 3: EC_LOOP({ blk[i * 2] = a; blk[i * 2 + 1] = EC_LUM; }) break;
+    case 4: EC_LOOP({ uint16_t v = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)); blk[i * 2] = v >> 8; blk[i * 2 + 1] = (uint8_t)v; }) break;
+    case 5: EC_LOOP({ uint16_t v = a >= 0xE0 ? (uint16_t)(0x8000 | ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3))
+                                            : (uint16_t)(((a >> 5) << 12) | ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4));
+                      blk[i * 2] = v >> 8; blk[i * 2 + 1] = (uint8_t)v; }) break;
+    case 6: EC_LOOP({ blk[i * 2] = a; blk[i * 2 + 1] = r; blk[32 + i * 2] = g; blk[32 + i * 2 + 1] = b; }) break;
+    case 7: EC_LOOP(blk[i] = a) break;
+    case 8: EC_LOOP(blk[i] = r) break;
+    case 9: EC_LOOP(blk[i] = g) break;
+    case 10: EC_LOOP(blk[i] = b) break;
+    case 11: EC_LOOP({ blk[i * 2] = g; blk[i * 2 + 1] = r; }) break;
+    case 12: EC_LOOP({ blk[i * 2] = b; blk[i * 2 + 1] = g; }) break;
+    }
+#undef EC_PIXEL
+#undef EC_LOOP
+#undef EC_LUM
 }
 
 static void gx_render_efb_copy_impl(uint32_t val);
@@ -1382,15 +1443,7 @@ static void gx_render_efb_copy_impl(uint32_t val) {
         if (gpu_copy) gl_copy_to_texture(sx, sy, w, h, dest, fmt, intensity, half);
         else if (g_null_render && !g_det) goto copied;      /* (nothing is drawn: no picture to copy - tests run faster; deterministic
                                                                runs still copy - their memory hashes include some of it) */
-        else for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) {
-            uint32_t c;
-            if (half) {
-                uint32_t s[4] = {E[(sy + 2 * y) * EFB_W + sx + 2 * x], E[(sy + 2 * y) * EFB_W + sx + 2 * x + 1],
-                                 E[(sy + 2 * y + 1) * EFB_W + sx + 2 * x], E[(sy + 2 * y + 1) * EFB_W + sx + 2 * x + 1]};
-                c = 0; for (int sh = 0; sh < 32; sh += 8) c |= (((s[0] >> sh & 255) + (s[1] >> sh & 255) + (s[2] >> sh & 255) + (s[3] >> sh & 255)) / 4) << sh;
-            } else c = E[(sy + y) * EFB_W + sx + x];
-            write_tex_texel(dst, fmt, x, y, vw, c, intensity);
-        }
+        else encode_copy(dst, fmt, dw, dh, vw, E, sx, sy, half, intensity);
         for (int i = 0; i < TEXCACHE; i++) if (texcache[i].addr == dest) texcache[i].addr = 0xFFFFFFFF;
     copied:;
     }

@@ -6,6 +6,30 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (197) - Claude (cloud, branch perf/cloud-optimization): performance, part 2 - draw timing, FIFO writes, EFB copy encoder
+
+Following 196, same benchmark (tools/cloud/bench.sh, input a, frames 3000-12000 compared):
+- **Clock reads per draw**: gx_render_draw read the clock before and after every draw (~8,000 a
+  frame in 1-1), and gl_draw twice more around the vertex transform: ~4% of the frame. Now every
+  16th draw is timed and counted 16 times (g_time_this_draw); texture decodes and shader compiles
+  in the others are still added in full, so the frame-time log's "draws" still holds them.
+  (Found by counting rt_now_ns's callers: 62 million calls from gx_render_draw in 60 s.)
+- **gx_fifo_write**: a 4-byte write (the usual) is one byte-swapped store, not a byte loop; the
+  RT_FIFO_DUMP check marked unlikely.
+- **EFB -> texture on the CPU** (software renderer, null renderer in deterministic runs, GL copies
+  that must land in RAM at another stride): encode_copy does a whole copy a format at a time, the
+  block arithmetic by shifts; write_tex_texel did each texel with divisions and the format switch
+  (it stays for the HD texture path in rt_gxgl.inc). Checked byte for byte against write_tex_texel:
+  all 13 formats x half / full x intensity, random sizes and strides (384 cases, none differ).
+  EFB copies 1.75 -> 0.64 ms a frame in the benchmark.
+Tried and dropped: `restrict` on the recompiled functions' ctx (so stores through base can't
+alias the registers) - no measurable gain at -O2.
+
+Since the start of 196 (frames 3000-12000 of input a): frame 7.63 -> 4.68 ms, game code 5.68 ->
+3.84 ms. A/B: the memory hash is identical to 196's baseline on every field compared (14,962).
+
+---
+
 ## 2026-11-30 (196) - Claude (cloud, branch perf/cloud-optimization): performance - game-thread costs, frame-time log and graph (#71)
 
 User: optimize the game, make tools, run tests. (Numbers 193-195 are taken on main / claude/issue-49 /

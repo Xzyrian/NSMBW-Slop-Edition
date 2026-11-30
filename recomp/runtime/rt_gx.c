@@ -198,10 +198,11 @@ static void execute_pending(void) {
     if (fifo_len > sizeof fifo - 64) rt_fatal("GX FIFO parse stalled (%u bytes pending, first %02X)", fifo_len, fifo[0]);
 }
 void gx_fifo_write(uint32_t v, int size) {
-    if (!fifo_dump_init) { fifo_dump_init = 1; const char *p = getenv("RT_FIFO_DUMP"); if (p) fifo_dump = fopen(p, "wb"); }
-    if (fifo_dump) { for (int i = size - 1; i >= 0; i--) fputc((uint8_t)(v >> (8 * i)), fifo_dump); fflush(fifo_dump); }
+    if (__builtin_expect(!fifo_dump_init, 0)) { fifo_dump_init = 1; const char *p = getenv("RT_FIFO_DUMP"); if (p) fifo_dump = fopen(p, "wb"); }
+    if (__builtin_expect(fifo_dump != NULL, 0)) { for (int i = size - 1; i >= 0; i--) fputc((uint8_t)(v >> (8 * i)), fifo_dump); fflush(fifo_dump); }
     if (sink_linked) {                                       /* executed (batched: commands can span writes) */
-        for (int i = size - 1; i >= 0; i--) fifo[fifo_len++] = (uint8_t)(v >> (8 * i));
+        if (size == 4) { uint32_t be = __builtin_bswap32(v); memcpy(fifo + fifo_len, &be, 4); fifo_len += 4; }   /* (the usual case: one store) */
+        else for (int i = size - 1; i >= 0; i--) fifo[fifo_len++] = (uint8_t)(v >> (8 * i));
         if ((fifo_len >= 32 && fifo_len >= parse_wait) || fifo_len >= sizeof fifo - 8) execute_pending();
         return;
     }
