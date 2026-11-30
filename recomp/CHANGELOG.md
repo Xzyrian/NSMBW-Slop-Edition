@@ -6,6 +6,37 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (172) - Claude (instance 2): SMB3 - sliding into an enemy kills it, not the player (#40, reopened)
+
+The user: sliding into SMB3 enemies still hurts. CHANGELOG 146's slide branch was right, but it
+calls `hit_player1`, which first applies OA2_GNDPLAYERMOD (PRG000_D205: a Player on the ground and
+an enemy on the ground or falling fast - straight to Object_HoldKickOrHurtPlayer, a hurt). SMB3
+skips that for a sliding Player: PRG000_D1DB JSRs straight to the stomp test (PRG000_D218). The
+Goomba has that attribute, so every slide into one on a slope was a hurt. `hit_player1` now
+leaves it out while `pp[n].slide`.
+- Tested (headless, 1-5, a test Goomba on the start slope - SMB3_STAGE_TEST_OBJ=72,16,17): before,
+  "enemy: player 1 hurt" and the level lost; now "player 1 stomps 72", "slides into 72 - killed",
+  the player thrown up by the stomp (SMB3's PRG000_D2B4 Player_YVel -$40 too) and on.
+- As in SMB3, a slide meeting an enemy level with it (on flat ground) still fails the 19-pixel
+  stomp test and hurts. Whether the slide should kill anything it touches is left for #27.
+
+---
+
+## 2026-11-29 (171) - Claude (instance 2): SMB3 - no P-speed from a slide (#72)
+
+An NSMBW character sliding down a slope filled the P-meter and, with the Super Leaf, got P-speed
+and the P-run animation over its slide. SMB3 never sets Player_RunFlag while Player_Slide is set
+(PRG008_AB62), so its meter drains. In the P-speed block (smb3_stage.c), while the player is in
+NSMBW's Slip (`rt_player_sliding`) and not flying: the climb is reset to NSMBW's own top (no
+P-speed), `pstate` stays off (so the P-run isn't started over the slide), and the meter drains
+(one arrow every 8 frames) instead of being worked out from the speed.
+- Tested (headless, 1-5's sliding start): the status bar's arrows stayed dark down the whole slide
+  (before: all six lit and [P]). The leaf's P-run case wasn't run (it needs the leaf: the same
+  `pstate`).
+- SMB3 Mario's own slide (#75) will need the same rule in smb3_physics.c.
+
+---
+
 ## 2026-11-29 (170) - Claude (instance 2): SMB3 1-5 - the camera starts on the player, the stage starts sliding (#74)
 
 **The camera** (`smb3_stage_camera`, smb3_stage.c). It only did SMB3's "locked low" vertical

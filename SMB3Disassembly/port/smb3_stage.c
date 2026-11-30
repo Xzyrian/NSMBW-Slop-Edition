@@ -1516,8 +1516,12 @@ static void abilities(ppc_context *ctx, uint8_t *base, uint32_t pl, int n, int b
     {   uint32_t cur = R32(pl + PL_SPEED_DATA), mine = SM_SPEEDP + 120 * (uint32_t)n;
         if (cur != mine) pm[n].speed_orig = cur;
         float base_top = pm[n].speed_orig ? RF(pm[n].speed_orig + 8) : 3.0f, top = base_top * PSPEED_MULT;
+        /* sliding (NSMBW's Slip): SMB3's Player_RunFlag is never set while Player_Slide is
+           (PRG008_AB62) - no P-speed, the meter drains (Player_PowerUpdate), and the slide keeps its
+           own pose, not the P-run (issue #72) */
+        int sliding = rt_player_sliding(ctx, base, pl);
         if (pm[n].pcap < base_top) pm[n].pcap = base_top;
-        if (!rc[n].on) pm[n].pcap = base_top;
+        if (!rc[n].on || (sliding && !pm[n].fly)) pm[n].pcap = base_top;
         else if (ground) {
             if (dash && vx >= pm[n].pcap - 0.15f) pm[n].pcap += (top - base_top) / (float)(PSPEED_RAMP - PSPEED_NATIVE);
             else if (!dash || vx < pm[n].pcap - 0.5f) pm[n].pcap = vx > base_top ? vx : base_top;   /* (slowing down or letting go: the climb lost) */
@@ -1530,7 +1534,8 @@ static void abilities(ppc_context *ctx, uint8_t *base, uint32_t pl, int n, int b
             W32(mine + 8, fbits(pm[n].pcap)); W32(pl + PL_SPEED_DATA, mine);
         } else if (cur == mine) W32(pl + PL_SPEED_DATA, pm[n].speed_orig);
         /* the status bar's meter: six arrows over NSMBW's own run, [P] in P-speed */
-        if (ground || pm[n].fly) {
+        if (sliding && !pm[n].fly) { pm[n].pstate = 0; if (!(tick & 7)) pm[n].power >>= 1; }
+        else if (ground || pm[n].fly) {
             int k = (int)(6.0f * vx / base_top); if (k > 6) k = 6; if (k < 0) k = 0;
             pm[n].pstate = ground && rc[n].on && vx > base_top + PSPEED_MARGIN;
             pm[n].power = (pm[n].pstate || pm[n].fly) ? 0x7F : (1 << k) - 1;
