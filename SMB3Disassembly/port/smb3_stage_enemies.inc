@@ -272,7 +272,7 @@ static void hit_player(obj_t *o, int n) {
 }
 static void hit_player1(obj_t *o, int n) {
     int hurt = 0;
-    if (obj_gndmod(o->id) && pp[n].ground && (o->yvel >= 0x0A || (o->det & 4))) hurt = 1;   /* (OA2_GNDPLAYERMOD: a Player on the ground) */
+    if (obj_gndmod(o->id) && pp[n].ground && !pp[n].slide && (o->yvel >= 0x0A || (o->det & 4))) hurt = 1;   /* (OA2_GNDPLAYERMOD: a Player on the ground - not one sliding: PRG000_D1DB goes straight to the stomp test, PRG000_D218, issue #40) */
     else {
         /* stompable: the Player's top above the object's Y - 19 (16 bits) and going down (or a
            kill already) */
