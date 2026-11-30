@@ -717,9 +717,19 @@ static void np_trace(ppc_context *ctx, uint8_t *base, uint32_t np) {
         if (strcmp(now, last[p])) { snprintf(last[p], sizeof last[p], "%s", now); rt_log("np", "player %u: %s (frame %llu)", p + 1, now, (unsigned long long)g_frames_presented); }
     }
 }
+/* rt_dummies.c: has player n's card decided its character? (1 yes, 0 no, -1 no card / not at the select) */
+int gs_char_select_ready(void);
+static uint32_t gs_np;                          /* (the character select's dNumberOfPeopleChange_c, as it last recruited) */
+int gs_player_decided(int n) {
+    if (!gs_np || !gs_char_select_ready()) return -1;
+    uint32_t cnt = R32(gs_np + NP_PLAYER_COUNT); if (cnt > 8) cnt = 8;
+    for (uint32_t cc = 0; cc < cnt; cc++) { uint32_t b = R32(gs_np + NP_CC_BASE + 4 * cc); if (b && R32(b + 0x2D8) == (uint32_t)n) return R8(b + CB_DECIDED) != 0; }
+    return -1;
+}
 /* executeState_NowEntrantRecruit: players pick their characters */
 void hle_mod_fn_2_33DA0(ppc_context *ctx, uint8_t *base) {
     uint32_t np = ctx->r[3];
+    gs_np = np;
     np_trace(ctx, base, np);
     /* a Classic Controller can be split from its remote with - (module feature) */
     uint32_t rm = R32(G_REMOCON_MNG);

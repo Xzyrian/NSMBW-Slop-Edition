@@ -145,7 +145,8 @@ int  plat_wm_pair_state(char *msg, int n);                 /* 0 idle, 1 looking,
 int  plat_wm_forget(uint64_t addr);                        /* the PC forgets it (unpair); 1 = done */
 uint64_t plat_wm_pair_last(unsigned *gen);                 /* address of the remote paired last (gen counts pairings) */
 /* rt_remotes.c: the 8 player slots (1-4 Wii Remote channels, 5-8 GameCube ports): keyboard, a remote, or none */
-enum { REMOTES_NONE, REMOTES_KEYBOARD, REMOTES_REMOTE, REMOTES_ONLINE };
+enum { REMOTES_NONE, REMOTES_KEYBOARD, REMOTES_REMOTE, REMOTES_ONLINE, REMOTES_DUMMY };   /* (rt_remotes.c's A_* kinds) */
+int remotes_slot_dummy(int s);   /* (an artificial player: rt_dummies.c) */
 void remotes_update(void);
 int  remotes_slot_dev(int slot);                           /* remote device in slot 0-7, -1 = none */
 int  remotes_slot_keyboard(int slot);                      /* the keyboard is this slot's */

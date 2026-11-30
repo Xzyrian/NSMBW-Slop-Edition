@@ -6,6 +6,40 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (190) - Claude (instance 2): dummies - artificial players (phase 1)
+
+User: a tool to add dummy players, a number of them, each with a model of its own; per run a mode,
+including a bot that plays the level by itself. Phase 1 (agreed): up to 7 dummies in the free
+slots; modes idle / mirror / follow / bot; unique characters. Phase 2 (later, its own project):
+more than 8 players, and hue-shifted duplicates past the 8 bodies.
+- `tools/dummies/nsmbw_dummies.c`: a small Win32 window (port, count, mode, Connect) - built and
+  deployed by build.py as game\nsmbw_dummies.exe (failure there doesn't stop the game build);
+  on Linux the same file is a command line (`<count> <mode> [port] [seconds]`, for tests).
+- `runtime/rt_dummies.c`: the game's side. UDP on 127.0.0.1 (settings `dummy_port`, default
+  41795; RT_DUMMY_PORT), polled from the remotes update. Text protocol (docs/DUMMIES.md): SET
+  every 0.5 s is also the keep-alive; 3 s of silence and the dummies leave. Refused online.
+- rt_remotes.c: slot kind A_DUMMY (REMOTES_DUMMY): an emulated controller like the keyboard's,
+  its buttons from `dummies_buttons`; `remotes_dummy_take/release`; not saved to wiimotes.ini.
+  Player 1's buttons are recorded for mirror.
+- Menus: Who's playing? readies a dummy's row as a guest (rt_menu.c); Controls shows "Dummy".
+  The character select: the dummy presses 2 until its card has decided (`gs_player_decided`,
+  rt_gamesetup.c - the np pointer kept from NowEntrantRecruit), a step right every third try.
+  Preferred characters: chars_set_slot_profile with Luigi, Ala Gold, Buckenberry, Toadette, ...
+- follow / bot run in each player's dAcPy_c::executeMain (rt_retro.c's hook, before the retro
+  early return): positions recorded per player; for a dummy, a wall probe (2 heights) and a gap
+  probe (4 tiles down) through the module's unit lookup (0x80070C40), a stuck counter, jump held
+  18-24 frames with a cooldown, run when far. Bot: right, backs off after 90 stuck frames,
+  random hops. Follow: toward player 1, stops within 28 units.
+- Windows: `far` is a macro there (renamed). Tool link: -Wl,--subsystem,windows.
+Tested (headless, tools/cloud/run_dummies.sh + drive_dummies.py with the Linux tool): 3 bots -
+slots 2-4, ready in Who's playing, at the character select they picked Luigi / Ala Gold /
+Buckenberry by themselves, into 1-1, where they ran, jumped and hit blocks (and lost lives to
+Goombas). 2 follow: stayed with Mario. 2 mirror: trailed Mario. The tool killed mid-level: dropped
+after 3 s, the game went on (their characters stand still).
+Open: the bot doesn't see enemies; dummies added in a level join at the next character select.
+
+---
+
 ## 2026-11-30 (189) - Claude (instance 2): multiplayer - players 2-8 start on spots of their own in SMB3 levels
 
 User: spawning placements for multiplayer. NSMBW stands players 2-8 at its own offsets from player 1

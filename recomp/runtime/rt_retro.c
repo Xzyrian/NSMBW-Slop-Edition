@@ -761,6 +761,7 @@ void hle_fn_801438A0(ppc_context *ctx, uint8_t *base) {
     { int smb3_map_player_exec(ppc_context *ctx, uint8_t *base, uint32_t pl); if (smb3_map_player_exec(ctx, base, pl)) {
         if (r && r->style == STYLE_SMB1) smb1_map_walk(&r->m1, R8(pl + PL_DIRECTION) != 0, &r->pic);   /* (his picture there: issue #30) */
         return; } }   /* (the SMB3 map: its players - an NES character too - walk the map, not NSMBW's course: no physics of their own there, or they fall out of it) */
+    { void dummies_player_exec(ppc_context *ctx, uint8_t *base, uint32_t pl); dummies_player_exec(ctx, base, pl); }   /* (artificial players: what they press next - rt_dummies.c) */
     if (!r) { orig_fn_801438A0(ctx, base); return; }
     r->controlled = 0;                                                  /* (set by the move step, if it runs) */
     r->in_execute = 1;

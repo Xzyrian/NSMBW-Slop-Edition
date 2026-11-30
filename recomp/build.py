@@ -19,7 +19,7 @@ import argparse, concurrent.futures, hashlib, os, shutil, subprocess, sys, tempf
 ROOT = os.path.dirname(os.path.abspath(__file__))
 GAME = os.environ.get('NSMBW_GAME_DIR') or os.path.normpath(os.path.join(ROOT, '..', 'game'))
 OBJ = os.path.join(ROOT, 'out', 'objwin')
-RUNTIME = ['rt_core', 'rt_bootscreen', 'rt_hw', 'rt_ios', 'rt_disc', 'rt_gx', 'rt_gxrender', 'rt_wiimote', 'rt_remotes', 'rt_net', 'rt_det', 'rt_state', 'rt_profiles', 'rt_crypto', 'rt_update', 'rt_si', 'rt_threads',
+RUNTIME = ['rt_core', 'rt_bootscreen', 'rt_hw', 'rt_ios', 'rt_disc', 'rt_gx', 'rt_gxrender', 'rt_wiimote', 'rt_remotes', 'rt_net', 'rt_dummies', 'rt_det', 'rt_state', 'rt_profiles', 'rt_crypto', 'rt_update', 'rt_si', 'rt_threads',
            'rt_ax', 'rt_hdtex', 'rt_aspect', 'rt_menu', 'rt_gamesetup', 'rt_title', 'rt_lyt', 'rt_mod', 'smb1_cpu', 'smb1_mario', 'smb3_physics', 'rt_retro', 'rt_sfx', 'rt_chars', 'rt_charsel', 'rt_charmdl', 'rt_charpack', 'rt_powerup', 'rt_discord', 'rt_dvd', 'rt_vi', 'rt_exi', 'rt_audio', 'rt_os', 'gm_verify', 'gm_mj2d_game', 'gm_mj2d_header', 'gm_save_mng', 'gm_info', 'gm_c_list', 'gm_f_list', 'gm_f_base', 'gm_f_manager', 'gm_s_state', 'gm_d_base', 'gm_d_actor', 'gm_d_enemy', 'gm_d_enemy_death', 'gm_d_enemy_carry', 'gm_bg', 'gm_m3d', 'gm_m3d_scene', 'gm_m3d_anm', 'gm_m_mtx', 'gm_m_heap', 'gm_m_allocator', 'gm_m_fader', 'gm_d_cc', 'gm_m_2d', 'gm_m_frustum', 'gm_s_lib', 'gm_c_lib', 'gm_m_color', 'gm_d_cd', 'gm_d_rail', 'gm_d_actorcreate', 'gm_d_wipe', 'gm_d_smallscore', 'gm_d_scene', 'gm_d_next', 'gm_d_lytbase', 'gm_d_wm', 'gm_d_stage', 'gm_d_2d', 'gm_d_res', 'gm_d_lytbuild', 'gm_d_lyttextbox', 'gm_d_message', 'gm_d_selectcursor', 'gm_d_util', 'gm_d_misc', 'gm_nw4r_ut', 'gm_egg', 'gm_nw4r_g3d', 'gm_state_ids', 'gm_prologue', 'gm_py_mng', 'gm_py_demo', 'gm_d_fukidashi', 'gm_d_fukidashi_info', 'gm_d_gamedisplay', 'gm_d_gamecom', 'gm_d_nand', 'gm_d_sc_wmap', 'gm_d_wm_se', 'gm_d_wm_subplayer', 'gm_d_wm_map', 'gm_d_wm_player', 'gm_d_course_guide', 'gm_d_course_manager', 'gm_d_select_player', 'gm_d_continue', 'gm_d_stock_item', 'gm_d_multi_course', 'gm_d_staff_credit', 'gm_d_small_score', 'gm_d_sc_stage', 'gm_py_key', 'gm_py_player', 'gm_d_player_base', 'gm_d_player', 'gm_en_enemies', 'gm_d_player_conv', 'gm_bg_scroll', 'gm_bs_bases', 'gm_eb_boss', 'gm_mj_conv', 'gm_pf_family', 'gm_wmc_worldmap', 'rt_plat_win']
 # the SMB3 port: ../SMB3Disassembly/port/<name>.c, and the recompiled game that
 # ../SMB3Disassembly/tools/build_smb3.py writes to ../SMB3Disassembly/out/ (smb3_*.c)
@@ -193,6 +193,17 @@ def deploy(exe):
         for d in ['sys', 'files']: shutil.copytree(os.path.join(ext, d), os.path.join(disc, d), dirs_exist_ok=True)
 
 
+def build_dummies(tmp):
+    """tools/dummies/nsmbw_dummies.exe: the artificial players window (docs/DUMMIES.md) - next to the game"""
+    src = os.path.join(ROOT, 'tools', 'dummies', 'nsmbw_dummies.c')
+    if not os.path.exists(src): return None
+    out = os.path.join(tmp, 'nsmbw_dummies.exe')
+    r = subprocess.run(ZCC + ['-O2', src, '-o', out, '-Wl,--subsystem,windows', '-lws2_32', '-luser32', '-lgdi32'],
+                       cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if r.returncode: say('    (the dummies tool did not build - see below; the game is fine)\n' + r.stderr[-1500:]); return None
+    return out
+
+
 newest_header = 0
 
 
@@ -330,11 +341,16 @@ def main():
                        cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if r.returncode: fail('link:\n' + r.stderr[-3000:])
     smb3_sound(exe)
+    dum = build_dummies(tmp)
     if a.no_deploy:
         write_over(exe, os.path.join(ROOT, 'out', 'nsmbw.exe'))
+        if dum: write_over(dum, os.path.join(ROOT, 'out', 'nsmbw_dummies.exe'))
         say('built out\\nsmbw.exe')
     else:
         deploy(exe)
+        if dum:
+            try: write_over(dum, os.path.join(GAME, 'nsmbw_dummies.exe')); say('    game\\nsmbw_dummies.exe updated (artificial players: docs\\DUMMIES.md)')
+            except PermissionError: say('    game\\nsmbw_dummies.exe is in use - not updated (close it and build again)')
     shutil.rmtree(tmp, ignore_errors=True)
     if (a.publish or a.ask_publish) and not a.no_deploy:
         if a.publish: say('\npublishing version %s...' % ver)

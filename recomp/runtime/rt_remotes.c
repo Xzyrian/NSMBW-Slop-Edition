@@ -29,7 +29,7 @@
 #include "rt.h"
 
 #define NSLOT 8
-enum { A_NONE, A_KEYBOARD, A_REMOTE, A_NET };   /* A_NET: a player online (rt_net.c), on the host */
+enum { A_NONE, A_KEYBOARD, A_REMOTE, A_NET, A_DUMMY };   /* A_NET: a player online (rt_net.c), on the host; A_DUMMY: an artificial player (rt_dummies.c) */
 typedef struct { int kind; uint64_t addr; } assign_t;
 static assign_t A[NSLOT];
 static int gc_shown[8] RT_STATE;             /* GC slots: the port reports a controller (in order, see gc_present) */
@@ -171,6 +171,7 @@ static uint64_t last_scan;
 void remotes_update(void) {
     init();
     net_update();                                           /* (online play: rt_net.c) */
+    { void dummies_poll(void); dummies_poll(); }            /* (artificial players: rt_dummies.c) */
     uint64_t now = rt_now_ns();
     if (!last_scan || now - last_scan >= 100000000ull) {    /* 10 times a second */
         last_scan = now;
@@ -222,7 +223,7 @@ void remotes_update(void) {
 int remotes_slot_dev(int s) { init(); return s >= 0 && s < NSLOT && !session_on() ? S[s].dev : -1; }
 int remotes_slot_keyboard(int s) { init(); return s >= 0 && s < NSLOT && A[s].kind == A_KEYBOARD; }
 /* the slot is played without a real remote of its own: the keyboard, or an online player */
-int remotes_slot_emulated(int s) { init(); if (session_on()) return session_slot_active(s); return s >= 0 && s < NSLOT && (A[s].kind == A_KEYBOARD || A[s].kind == A_NET); }
+int remotes_slot_emulated(int s) { init(); if (session_on()) return session_slot_active(s); return s >= 0 && s < NSLOT && (A[s].kind == A_KEYBOARD || A[s].kind == A_NET || A[s].kind == A_DUMMY); }
 
 /* ---- online (rt_net.c) ---- */
 static uint32_t dev_btn[NSLOT];      /* the last buttons of each slot's own remote (for sending them online) */
@@ -235,6 +236,14 @@ int remotes_net_take(int count, int *slots) {
     for (int k = got; k < count; k++) slots[k] = -1;
     return got;
 }
+/* rt_dummies.c: a free player slot for an artificial player (1: *slot), and back */
+int remotes_dummy_take(int *slot) {
+    init();
+    for (int i = 1; i < NSLOT; i++) if (A[i].kind == A_NONE && S[i].dev < 0) { A[i].kind = A_DUMMY; A[i].addr = 0; *slot = i; rt_log("remotes", "player slot %d: a dummy", i + 1); return 1; }
+    return 0;
+}
+void remotes_dummy_release(int s) { init(); if (s >= 0 && s < NSLOT && A[s].kind == A_DUMMY) { A[s].kind = A_NONE; rt_log("remotes", "player slot %d: free again", s + 1); } }
+int remotes_slot_dummy(int s) { init(); return s >= 0 && s < NSLOT && A[s].kind == A_DUMMY; }
 void remotes_net_release(int s) { init(); if (s >= 0 && s < NSLOT && A[s].kind == A_NET) { A[s].kind = A_NONE; rt_log("remotes", "player slot %d: free again", s + 1); } }
 /* client: this PC's players (the keyboard and its connected remotes, in slot order) */
 static int local_slot(int p) {
@@ -288,6 +297,7 @@ uint32_t remotes_game_buttons(int s, uint32_t device) {   /* (RT_BTN_TRACE: logs
     if (s >= 0 && s < NSLOT) dev_btn[s] = device;
     if (tr < 0) tr = getenv("RT_BTN_TRACE") != NULL;
     uint32_t b = game_buttons(s, device);
+    if (s == 0) { void dummies_note_p1(uint32_t b); dummies_note_p1(b); }   /* (rt_dummies.c: mirror) */
     if (tr && s >= 0 && s < NSLOT && b != last[s]) { rt_log("remotes", "slot %d buttons %05X (frame %llu)", s + 1, b, (unsigned long long)g_frames_presented); last[s] = b; }
     return b;
 }
@@ -308,6 +318,7 @@ static uint32_t game_buttons(int s, uint32_t device) {
     }
     if (menu_owns_input()) return 0;
     if (A[s].kind == A_NET) return net_slot_buttons(s);
+    if (A[s].kind == A_DUMMY) { uint32_t dummies_buttons(int s); return dummies_buttons(s); }
     return kb_here ? (menu_out & kb) | device : device;     /* (the keyboard: the same "held since the menu" filter) */
 }
 
@@ -331,7 +342,7 @@ static uint16_t to_gc(uint32_t b, int shake) {
     if (b & RM_RIGHT) g |= GC_UP;
     return g;
 }
-static int slot_in_use(int s) { if (session_on()) return session_slot_active(s); return S[s].dev >= 0 || A[s].kind == A_KEYBOARD || A[s].kind == A_NET; }
+static int slot_in_use(int s) { if (session_on()) return session_slot_active(s); return S[s].dev >= 0 || A[s].kind == A_KEYBOARD || A[s].kind == A_NET || A[s].kind == A_DUMMY; }
 /* a GC port shows its controller only some time after the controllers before it are in the
    game (the module registers a player a few frames after its controller appears), so the module
    numbers the players in slot order when they're all there from the start */
@@ -395,7 +406,7 @@ void remotes_slot_info(int s, int *kind, uint64_t *addr, int *connected, int *pl
     init();
     *kind = S[s].temp ? A_REMOTE : A[s].kind;
     *addr = A[s].kind == A_REMOTE ? A[s].addr : S[s].addr;
-    *connected = S[s].dev >= 0 || A[s].kind == A_KEYBOARD || A[s].kind == A_NET;
+    *connected = S[s].dev >= 0 || A[s].kind == A_KEYBOARD || A[s].kind == A_NET || A[s].kind == A_DUMMY;
     *player = module_player(s);
 }
 /* is a remote with this address connected now (in a slot or not)? */
@@ -428,7 +439,7 @@ int remotes_assign(int s, int kind, uint64_t addr) {
     init();
     if (s < 0 || s >= NSLOT) return 0;
     if (A[s].kind == kind && (kind != A_REMOTE || A[s].addr == addr)) return 0;
-    if (A[s].kind == A_NET) return 0;                                   /* (an online player's slot) */
+    if (A[s].kind == A_NET || A[s].kind == A_DUMMY) return 0;          /* (an online player's / a dummy's slot) */
     if (kind == A_NONE && A[s].kind == A_KEYBOARD) return 0;
     int from = -1;
     if (kind != A_NONE) for (int i = 0; i < NSLOT; i++) if (i != s && A[i].kind == kind && (kind != A_REMOTE || A[i].addr == addr)) from = i;

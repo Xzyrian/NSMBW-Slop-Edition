@@ -799,7 +799,7 @@ static void controls_draw(float a) {
         if (ctl_confirm == i) { gtext(x + 200, ry, size, "Forget this Wii Remote?  2: Yes   1: No", with_alpha(GOLD, a)); continue; }
         float dx = x + 206;
         if (sel) { gtext(x + 192, ry, size, "<", with_alpha(GOLD, a)); }
-        const char *dev = kind == REMOTES_KEYBOARD ? "Keyboard" : kind == REMOTES_REMOTE ? "Wii Remote" : "None";
+        const char *dev = kind == REMOTES_KEYBOARD ? "Keyboard" : kind == REMOTES_REMOTE ? "Wii Remote" : kind == REMOTES_DUMMY ? "Dummy" : kind == REMOTES_ONLINE ? "Online" : "None";
         gtext(dx, ry, size, dev, with_alpha(kind == REMOTES_NONE ? GREY : WHITE, a));
         float ex = dx + gtext_width(dev, size);
         if (kind == REMOTES_REMOTE && addr) { addr_str(addr, t); gtext(ex + 8, ry + 3, 14, t, with_alpha(GREY, a)); ex += 8 + gtext_width(t, 14); }
@@ -1031,6 +1031,10 @@ static int profiles_input(void) {
         if (!PR[s].active) continue;
         any = 1;
         prow_t *r = &PR[s];
+        if (remotes_slot_dummy(s)) {                                   /* (an artificial player, rt_dummies.c: a guest, ready) */
+            if (r->st != PR_READY) { r->st = PR_READY; r->choice = CH_GUEST; rt_log("menu", "who's playing: P%d ready (a dummy)", s + 1); }
+            continue;
+        }
         uint32_t b = remotes_slot_raw(s), pressed = r->prev == 0xFFFFFFFFu ? 0 : b & ~r->prev; r->prev = b;
         int is_kb;
         { int kind, conn, pl; uint64_t ad; remotes_slot_info(s, &kind, &ad, &conn, &pl); is_kb = kind == REMOTES_KEYBOARD || (s == 0 && !conn); }
@@ -1138,7 +1142,7 @@ static void profiles_draw(float a) {
         char t[96];
         int kind, conn, pl; uint64_t ad; remotes_slot_info(s, &kind, &ad, &conn, &pl);
         snprintf(t, sizeof t, "P%d", s + 1); gtext(x + 14, ry, 20, t, with_alpha(GOLD, a));
-        gtext(x + 56, ry + 3, 15, kind == REMOTES_KEYBOARD || (s == 0 && !conn) ? "Keyboard" : kind == REMOTES_ONLINE ? "Online" : "Wii Remote", with_alpha(GREY, a));
+        gtext(x + 56, ry + 3, 15, kind == REMOTES_KEYBOARD || (s == 0 && !conn) ? "Keyboard" : kind == REMOTES_ONLINE ? "Online" : kind == REMOTES_DUMMY ? "Dummy" : "Wii Remote", with_alpha(GREY, a));
         uint32_t c = WHITE;
         if (r->st == PR_CHOOSE) {
             const char *nm = r->choice >= 0 ? prof_name(r->choice) : r->choice == CH_NEW ? "New profile" : "Guest";
