@@ -122,7 +122,7 @@ static struct {
 /* the texture: 256 wide; tile t at ((t % 16) * 16, (t / 16) * 16); below the 256 tiles, slots of
    16 x 16 (slot s at ((s % 16) * 16, (s / 16) * 16), s >= 256): the animated tiles' other frames,
    then the item sprites. 0xAARRGGBB, alpha 0 = transparent. */
-#define TEX_H_MAX 448
+#define TEX_H_MAX 448                            /* (SM_TEX holds 448 rows: SM_SBTEX follows it) */
 #define BACKDROP_A 0xFE000000u                    /* (the atlas: a tile's backdrop pixel - tex_upload) */
 static uint32_t atlas[256 * TEX_H_MAX] RT_LOCAL;
 static int tex_h;                                /* rows in use */
@@ -174,6 +174,8 @@ static void ice_render(int *slot);
 static void plats_off(void);                     /* (smb3_stage_platforms.inc) */
 static void th_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram);   /* (smb3_stage_toadhouse.inc) */
 static void bt_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram, const uint8_t *wram);   /* (smb3_stage_battle.inc) */
+static void ft_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram, const uint8_t *wram);   /* (smb3_stage_fortress.inc) */
+static int ft_level_has(const uint8_t *wram);
 static int bt_quads(void);
 static void bt_draw(float z);
 static int mg_quads(void);
@@ -342,7 +344,7 @@ static int level_load(void) {
         int differs = 0;
         for (int fr = 1; fr < 4 && !differs; fr++)
             for (int y = 0; y < 16 && !differs; y++) differs = memcmp(&frame[0][((t / 16) * 16 + y) * 256 + (t % 16) * 16], &frame[fr][((t / 16) * 16 + y) * 256 + (t % 16) * 16], 64) != 0;
-        if (!differs || slot + 3 > (TEX_H_MAX / 16) * 16 - 80 - (ram[0x70A] == 7 ? 48 : 0) - ((ram[0x1E] >= 3 && ram[0x1E] <= 6) || list_has_bros(wram) ? 16 : 0)) continue;   /* (room kept for the sprites below: ~72 slots; a Toad House's Toad, items and letters ~48 more) */
+        if (!differs || slot + 3 > (TEX_H_MAX / 16) * 16 - 80 - (ram[0x70A] == 7 ? 48 : 0) - ((ram[0x1E] >= 3 && ram[0x1E] <= 6) || list_has_bros(wram) ? 16 : 0) - (ft_level_has(wram) ? 32 : 0)) continue;   /* (room kept for the sprites below: ~72 slots; a Toad House's Toad, items and letters ~48 more) */
         anim_slot[t] = (int16_t)slot; nanim++;
         for (int fr = 1; fr < 4; fr++, slot++)
             for (int y = 0; y < 16; y++) memcpy(&atlas[((slot / 16) * 16 + y) * 256 + (slot % 16) * 16], &frame[fr][((t / 16) * 16 + y) * 256 + (t % 16) * 16], 64);
@@ -407,6 +409,7 @@ static int level_load(void) {
     if (getenv("SMB3_SLOTLOG")) rt_log("smb3", "stage: sprites end at slot %d", slot);
     objs_load_list(wram);
     bt_render(&slot, chr, nchr, ram, nes_wram_ptr());                    /* (brothers - a map brother's battle, or in the level: them, their hammers / boomerangs, the treasure box) */
+    ft_render(&slot, chr, nchr, ram, nes_wram_ptr());                    /* (the fortresses' objects: smb3_stage_fortress.inc) */
     tex_h = (slot + 15) / 16 * 16;
     if (tex_h > TEX_H_MAX) { rt_log("smb3", "stage: the pictures need %d rows, %d fit - the last cut", tex_h, TEX_H_MAX); tex_h = TEX_H_MAX; }
     rt_log("smb3", "stage: %d animated tiles, texture 256 x %d", nanim, tex_h);

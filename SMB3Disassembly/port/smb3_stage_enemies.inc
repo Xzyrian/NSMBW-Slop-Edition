@@ -70,12 +70,13 @@ static int iabs(int v) { return v < 0 ? -v : v; }
 
 /* the kinds handled; anything else in the list stays unspawned for now */
 static int obj_piranha(int id) { return id == OBJ_GREENPIRANHA || id == OBJ_GREENPIRANHA_FIRE || id == OBJ_VENUSFIRETRAP; }
-static int obj_known(int id) { return id == 0x34 /* OBJ_TOAD */ || id == 0x52 /* OBJ_TREASUREBOX: a level's chest (issue #3) */ || obj_bro(id) || id == 0x74 /* OBJ_PARAGOOMBAWITHMICROS */ || id == OBJ_ENDLEVELCARD || id == OBJ_GOOMBA || id == OBJ_PARAGOOMBA || id == OBJ_GREENTROOPA || id == OBJ_REDTROOPA || id == OBJ_PARATROOPAGREENHOP || obj_piranha(id); }
+static int obj_fortress(int id), obj_notstompable(int id), obj_tailimmune(int id), obj_fireimmune(int id);   /* (smb3_stage_fortress.inc) */
+static int obj_known(int id) { return obj_fortress(id) || id == 0x34 /* OBJ_TOAD */ || id == 0x52 /* OBJ_TREASUREBOX: a level's chest (issue #3) */ || obj_bro(id) || id == 0x74 /* OBJ_PARAGOOMBAWITHMICROS */ || id == OBJ_ENDLEVELCARD || id == OBJ_GOOMBA || id == OBJ_PARAGOOMBA || id == OBJ_GREENTROOPA || id == OBJ_REDTROOPA || id == OBJ_PARATROOPAGREENHOP || obj_piranha(id); }
 static int obj_dieshelled(int id) { return id == OBJ_GREENTROOPA || id == OBJ_REDTROOPA || id == OBJ_PARATROOPAGREENHOP; }   /* OA3_DIESHELLED */
 static int obj_squash(int id) { return id == OBJ_GOOMBA || id == OBJ_PARAGOOMBA || id == 0x74; }           /* OA3_SQUASH (else OA3_DIESHELLED) */
 static int obj_gndmod(int id) { return id == OBJ_GOOMBA || id == OBJ_GREENTROOPA || id == OBJ_REDTROOPA; }   /* OA2_GNDPLAYERMOD */
 static int obj_killchange(int id) { return (id == OBJ_PARAGOOMBA || id == 0x74) ? OBJ_GOOMBA : id == OBJ_PARATROOPAGREENHOP ? OBJ_GREENTROOPA : 0; }   /* OCSPECIAL_KILLCHANGETO */
-static int obj_bounce_others(int id) { return id != OBJ_PARAGOOMBA && id != 0x74 && !obj_piranha(id); }                       /* OAT_BOUNCEOFFOTHERS */
+static int obj_bounce_others(int id) { return id != OBJ_PARAGOOMBA && id != 0x74 && !obj_piranha(id) && !obj_fortress(id); }                       /* OAT_BOUNCEOFFOTHERS */
 
 /* -- the object list: Level_ObjPtrOrig ($7EBB) into bank 6 at $C000; a byte, then (id, column,
       row) to $FF -- */
@@ -282,7 +283,7 @@ static void hit_player1(obj_t *o, int n) {
         if (pp[n].y > o->y - 19) hurt = 1;
         else if (pp[n].yvel < 0 && !kill_tally[n]) hurt = 1;
     }
-    if (!hurt && obj_piranha(o->id)) hurt = 1;   /* (OA3_NOTSTOMPABLE: a stomp hurts) */
+    if (!hurt && (obj_piranha(o->id) || obj_notstompable(o->id))) hurt = 1;   /* (OA3_NOTSTOMPABLE: a stomp hurts) */
     if (hurt) {                                  /* Object_HoldKickOrHurtPlayer */
         if (o->state == OS_SHELLED) {
             if (held_by(n)) return;              /* (Player_ISHolding_OLD) */
@@ -393,7 +394,7 @@ static void obj_tail(int n, int left) {
     box_t t = {pp[n].x + (left ? -0x0A : 0x11), 0x0A, pp[n].y + 0x10, 0x0F};
     for (int i = 0; i < NOBJ; i++) {
         obj_t *o = &ob[i];
-        if (o->state < OS_NORMAL || o->state > OS_KICKED || obj_inert(o->id)) continue;   /* (OA3_TAILATKIMMUNE) */
+        if (o->state < OS_NORMAL || o->state > OS_KICKED || obj_inert(o->id) || obj_tailimmune(o->id)) continue;   /* (OA3_TAILATKIMMUNE) */
         if (!intersect(t, obj_box(o))) continue;
         enemy_kill(o, n, 0);
     }
@@ -584,7 +585,7 @@ static void objs_fireballs(void) {
             int bh = o->id == OBJ_VENUSFIRETRAP ? 0x20 : (obj_piranha(o->id) || obj_bro(o->id)) ? 0x28 : 0x18;
             if (fx < o->x || fx >= o->x + 16 || fy < o->y || fy >= o->y + bh) continue;
             gcall(blk_ctx, blk_base, A_DELETE_REQUEST, 1, fb);                          /* (PlayerProj_ChangeToPoof) */
-            if (obj_inert(o->id)) break;                                                  /* (OAT_FIREIMMUNITY) */
+            if (obj_inert(o->id) || obj_fireimmune(o->id)) break;                         /* (OAT_FIREIMMUNITY) */
             sfx_player(SFXP_KICK);
             if (o->hits) { o->hits--; break; }                                            /* (Objects_HitCount) */
             o->yvel = -0x34; o->xvel = vx > 0 ? 0x0C : -0x0C; o->holder = -1;
@@ -865,6 +866,7 @@ static int goal_card(obj_t *o, int self) {      /* 1: the level starts over (sto
 #include "smb3_stage_platforms.inc"
 #include "smb3_stage_toadhouse.inc"
 #include "smb3_stage_battle.inc"
+#include "smb3_stage_fortress.inc"
 #include "smb3_stage_micro.inc"
 #include "smb3_stage_autoscroll.inc"
 
@@ -1108,7 +1110,8 @@ static void obj_spawn(int k, int slot) {
     if (obj_platform(o->id)) { platobj_init(o); return; }
     if (o->id == OBJ_TOAD) { toad_init(o); return; }
     if (obj_bro(o->id)) { bro_init(o); return; }
-    if (o->id == OBJ_TREASUREBOX) { o->pal = 3; o->timer = 0x1F; return; }   /* (a chest in the level - World 1's tower, the Warp Whistle: ObjInit_TreasureBox, Level_TreasureItem's item; smb3_stage_battle.inc) */
+    if (o->id == OBJ_TREASUREBOX) { o->pal = 3; o->timer = 0x1F; return; }
+    if (o->id == OBJ_PODOBOO) { podoboo_init(o); return; }             /* (smb3_stage_fortress.inc) */   /* (a chest in the level - World 1's tower, the Warp Whistle: ObjInit_TreasureBox, Level_TreasureItem's item; smb3_stage_battle.inc) */
     switch (o->id) {                             /* (ObjectGroup_Attributes: OA1_PAL*) */
     case OBJ_GREENTROOPA: case OBJ_PARATROOPAGREENHOP: case OBJ_GREENPIRANHA: case OBJ_GREENPIRANHA_FIRE: o->pal = 2; break;
     case OBJ_GOOMBA: case 0x74: o->pal = 3; break;                     /* (the Micro-Goomba dropper: OA1_PAL3) */
@@ -1206,6 +1209,7 @@ static void objs_frame(void) {
             if (obj_platform(o->id)) { plat_frame(o, i); break; }            /* (smb3_stage_platforms.inc: no harm to players) */
             if (o->id == OBJ_TOAD) { toad_frame(o); break; }                 /* (smb3_stage_toadhouse.inc) */
             if (o->id == OBJ_TREASUREBOX) { box_frame(o); break; }           /* (smb3_stage_battle.inc) */
+            if (o->id == OBJ_PODOBOO) { norm_podoboo(o); break; }            /* (smb3_stage_fortress.inc: its own Player_HitEnemy) */
             if (obj_bro(o->id)) { if (o->id == OBJ_BOOMERANGBRO) norm_boomerangbro(o, i, cam_l_, cam_r_); else norm_hammerbro(o, i, cam_l_, cam_r_); hit_players(o); break; }
             if (obj_piranha(o->id)) norm_piranha(o);
             else if (o->id == OBJ_REDTROOPA) norm_redtroopa(o, i);
@@ -1373,6 +1377,7 @@ static void objs_draw(float z_all) {
         if (obj_platform(o->id)) { plat_draw(o, z); used = OBJ_QUADS; }
         else if (o->id == OBJ_TOAD) { toad_draw(o, z); used = 4; }
         else if (o->id == OBJ_TREASUREBOX) { box_draw(o, z); used = 2; }
+        else if (o->id == OBJ_PODOBOO && o->state == OS_NORMAL) { podoboo_draw(o, x, z); used = 2; }
         else if (obj_bro(o->id)) { bro_draw(o, x, z); used = 4; }
         else if (o->state == OS_POOF) {               /* (PoofDeath_Pats by timer / 8; the flips turn) */
             static const uint8_t poof[4] = {0x47, 0x45, 0x41, 0x43};

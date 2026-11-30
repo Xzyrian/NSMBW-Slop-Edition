@@ -1,0 +1,94 @@
+/* smb3_stage_fortress.inc - the fortresses' objects (included by smb3_stage_enemies.inc).
+ *
+ * World 1's tower (and the others) has: Podoboos ($9E), Rotodiscs ($5A / $5B), Dry Bones ($3F),
+ * and Boom Boom ($4B) with his (?) ball ($4A). From the disassembly:
+ *  - Podoboo (prg005 ObjInit_Podoboo / ObjNorm_Podoboo): starts 8 to the right; its Y kept (Var5).
+ *    While its Timer runs it is hidden and does nothing (Objects_SprHVis = Timer). Falling, it meets
+ *    TILE2_LAVATOP ($94) at its feet: Podoboo_YVelByHeight by its height above the lava ((Y - Var5)
+ *    / 16) - from $11 on, -$80 with that much more in Timer3 (no gravity while it runs) - and it
+ *    hides $40-$7F frames (RandomN & $3F | $40). Otherwise Y velocity applied (no limit), +2 while
+ *    rising or under $70 (once Timer3 is out). Frames 0-2 every 4 ticks; turned upside down while
+ *    falling; Object_ShakeAndDrawMirrored (ObjP9E: $8D, $8F, $B5 - bank $12 as PatTable_BankSel+4,
+ *    OPTS_SETPT5; PAL1). Player_HitEnemy with OA3_NOTSTOMPABLE: touching it hurts. OAT_FIREIMMUNITY
+ *    (a fireball poofs on it), OA3_TAILATKIMMUNE. Not done: Podoboo_Splash (the lava's splash).
+ */
+
+#define OBJ_PODOBOO       0x9E
+static int obj_fortress(int id) { return id == OBJ_PODOBOO; }
+static int obj_notstompable(int id) { return id == OBJ_PODOBOO; }   /* (OA3_NOTSTOMPABLE: a stomp hurts) */
+static int obj_tailimmune(int id) { return id == OBJ_PODOBOO; }     /* (OA3_TAILATKIMMUNE) */
+static int obj_fireimmune(int id) { return id == OBJ_PODOBOO; }     /* (OAT_FIREIMMUNITY: the fireball poofs on it) */
+
+/* -- the pictures: 8 x 16 halves, made at level load when the level has these objects -- */
+static const uint8_t FT_PAT[]  = {0x8D, 0x8F, 0xB5};                 /* the Podoboo (ObjP9E) */
+static const uint8_t FT_PAL[]  = {1, 1, 1};
+static const uint8_t FT_BANK[] = {0x12, 0x12, 0x12};                 /* (PatTable_BankSel+4 as the object sets it: ObjectGroup_PatTableSel's OPTS_SETPT5 | bank) */
+#define NFT ((int)sizeof FT_PAT)
+static int ft_slot0 = -1;
+static int ft_of(uint8_t pat, int pal) { for (int i = 0; i < NFT; i++) if (FT_PAT[i] == pat && FT_PAL[i] == pal) return i; return -1; }
+static int ft_level_has(const uint8_t *wram) {
+    return list_has(wram, OBJ_PODOBOO) || (getenv("SMB3_STAGE_TEST_OBJ") && obj_fortress((int)strtol(getenv("SMB3_STAGE_TEST_OBJ"), NULL, 16)));
+}
+static void ft_render(int *slot, const uint8_t *chr, uint32_t nchr, const uint8_t *ram, const uint8_t *wram) {
+    ft_slot0 = -1;
+    if (!ft_level_has(wram)) return;
+    if (*slot + (NFT + 1) / 2 > (TEX_H_MAX / 16) * 16) { rt_log("smb3", "fortress: no room for the pictures"); return; }
+    ft_slot0 = *slot;
+    for (int f = 0; f < NFT; f++) {
+        int sl = *slot + (f >> 1), xo = (f & 1) * 8; uint8_t n = FT_PAT[f];
+        for (int y = 0; y < 16; y++) {
+            uint16_t a = (uint16_t)((n & 1) * 0x1000 + ((n & 0xFE) + (y >> 3)) * 16 + (y & 7));
+            int bi = a >= 0x1000 ? (a - 0x1000) >> 10 : -1;
+            uint8_t bank = bi < 0 ? (uint8_t)((ram[0x719 + (a >> 11)] & 0xFE) | ((a >> 10) & 1)) : bi == 2 ? FT_BANK[f] : ram[0x71B + bi];
+            const uint8_t *c = chr + (size_t)(bank % nchr) * 0x400 + (a & 0x3FF);
+            for (int x = 0; x < 8; x++) {
+                int p = ((c[0] >> (7 - x)) & 1) | (((c[8] >> (7 - x)) & 1) << 1);
+                atlas[((sl / 16) * 16 + y) * 256 + (sl % 16) * 16 + xo + x] = p ? ppu_rgb(ppu_peek_pal(16 + FT_PAL[f] * 4 + p)) : 0;
+            }
+        }
+    }
+    *slot += (NFT + 1) / 2;
+    rt_log("smb3", "fortress: the objects' pictures made (sprite palettes %02X %02X %02X / %02X %02X %02X / %02X %02X %02X / %02X %02X %02X)",
+           ppu_peek_pal(17), ppu_peek_pal(18), ppu_peek_pal(19), ppu_peek_pal(21), ppu_peek_pal(22), ppu_peek_pal(23), ppu_peek_pal(25), ppu_peek_pal(26), ppu_peek_pal(27), ppu_peek_pal(29), ppu_peek_pal(30), ppu_peek_pal(31));
+}
+static void ft_quad(uint8_t pat, int pal, int x, int y, int hf, int vf, float z) {   /* (an 8 x 16 sprite at level pixel x, y) */
+    int h = ft_slot0 < 0 ? -1 : ft_of(pat, pal);
+    if (h < 0) { quad(0, 0, 0, 0, 0, 0, 0, 0, 0); return; }
+    int sl = ft_slot0 + (h >> 1);
+    float u0 = (sl % 16) * 16 / 256.0f + (h & 1) * 8 / 256.0f, v0 = (sl / 16) * 16 / (float)tex_h, u1 = u0 + 8 / 256.0f, v1 = v0 + 16 / (float)tex_h;
+    if (hf) { float t = u0; u0 = u1; u1 = t; }
+    if (vf) { float t = v0; v0 = v1; v1 = t; }
+    quad(L.lx + x, -(L.ly + y), L.lx + x + 8, -(L.ly + y + 16), z, u0, v0, u1, v1);
+}
+
+/* -- the Podoboo -- */
+static const int8_t Podoboo_YVelByHeight[22] = {-0x10, -0x24, -0x30, -0x38, -0x40, -0x48, -0x4E, -0x54, -0x5A, -0x60, -0x66, -0x6A, -0x6E, -0x74, -0x78, -0x7C, -0x80,
+                                                0x04, 0x08, 0x0C, 0x10, 0x14};
+#define TILE2_LAVATOP 0x94
+static void podoboo_init(obj_t *o) { o->x += 8; o->var5 = o->y; o->pal = 1; }
+static void norm_podoboo(obj_t *o) {
+    if (o->timer) return;                                               /* (hidden in the lava) */
+    hit_players(o);                                                     /* (Player_HitEnemy) */
+    o->flip = o->yvel < 0 ? 0 : SPR_VFLIP;
+    if (!(counter1 & 3) && ++o->frame == 3) o->frame = 0;
+    if (o->yvel >= 0) {                                                 /* (falling: the lava at its feet - Object_WorldDetectN1's Object_TileFeet2) */
+        int fx = o->x + 8, fy = o->y + 16;
+        uint8_t t = (fx >= 0 && fy >= 0 && fx < L.w * 16 && fy < LH * 16) ? L.tile[(fy >> 4) * L.w + (fx >> 4)] : 0;
+        if (t == TILE2_LAVATOP) {
+            int h = (o->y - o->var5) >> 4; if (h < 0) h = 0; if (h > 21) h = 21;
+            int v = Podoboo_YVelByHeight[h];
+            if (v >= 0) { o->timer3 = v; v = -0x80; }                   /* (higher still: -$80 for longer) */
+            o->yvel = v; o->yfrac = 0;
+            o->timer = (bt_rand() & 0x3F) | 0x40;                       /* (hides $40-$7F frames) */
+            return;
+        }
+    }
+    apply_yvel(o);                                                      /* (Object_ApplyYVel_NoLimit) */
+    if (!o->timer3 && (o->yvel < 0 || o->yvel < 0x70)) o->yvel += 2;
+}
+static void podoboo_draw(const obj_t *o, int x, float z) {           /* Object_ShakeAndDrawMirrored (2 quads) */
+    static const uint8_t pat[3] = {0x8D, 0x8F, 0xB5};
+    if (o->timer) { quad(0, 0, 0, 0, 0, 0, 0, 0, 0); quad(0, 0, 0, 0, 0, 0, 0, 0, 0); return; }
+    int vf = (o->flip & SPR_VFLIP) != 0; uint8_t p = pat[o->frame % 3];
+    ft_quad(p, 1, x, o->y, 0, vf, z); ft_quad(p, 1, x + 8, o->y, 1, vf, z);
+}

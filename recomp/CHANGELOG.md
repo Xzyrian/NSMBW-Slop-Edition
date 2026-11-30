@@ -6,6 +6,30 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (179) - Claude (instance 2): SMB3 fortresses - the Podoboo (#6 path: World 1's tower)
+
+World 1's tower lists objects the port didn't have: Podoboos ($9E), Rotodiscs ($5A, $5B), Dry
+Bones ($3F) and Boom Boom ($4B). New file `smb3_stage_fortress.inc` (included by
+smb3_stage_enemies.inc), starting with the Podoboo (prg005 ObjInit_Podoboo / ObjNorm_Podoboo):
+- 8 to the right of its column, its Y kept; hidden and still while its Timer runs. Falling onto
+  TILE2_LAVATOP ($94): Podoboo_YVelByHeight by its height above the lava ((Y - start) / 16; from
+  $11 on, -$80 with the table's value in Timer3, no gravity while it runs), hidden $40-$7F frames
+  (RandomN & $3F | $40). Else its Y velocity (no limit), +2 while rising or under $70. Frames
+  0-2 every 4 ticks, upside down while falling; Object_ShakeAndDrawMirrored, ObjP9E ($8D, $8F,
+  $B5) from bank $12 (OPTS_SETPT5: PatTable_BankSel+4), PAL1.
+- Its interactions (SMB3's tables): OA3_NOTSTOMPABLE - touching it hurts (`obj_notstompable` in
+  hit_player1); OAT_FIREIMMUNITY - a fireball poofs on it (`obj_fireimmune`); OA3_TAILATKIMMUNE
+  (`obj_tailimmune` in obj_tail); it doesn't turn to the player (not OAT_BOUNCEOFFOTHERS).
+- The pictures: `ft_render` (32 slots kept for them in a level that has these objects - the
+  animated tiles give way first). TEX_H_MAX stays 448: SM_TEX's room (SM_SBTEX follows it) - a try
+  at 512 overwrote the status bar's texture.
+- Tested (headless, 1-Fortress from the map, SMB3_MAP_TEST_AT=60,60): the first Podoboo falls into
+  the lava (y 400), hides, leaps back to its start (y 287), again and again; drawn red and white,
+  turned on the way down.
+- Not done: Podoboo_Splash (the lava's splash as it goes in and out); hurting a player not run.
+
+---
+
 ## 2026-11-30 (178) - Claude (instance 2): SMB3 blocks - a power-up for each player (#58)
 
 The agreed exception (CHARACTERS_AND_GAMES.md rule 6, as NSMBW): a ? block or brick with a
