@@ -2447,8 +2447,11 @@ static void slide_start_frame(uint32_t pl, int n) {
     if (!slide_start[n]) return;
     if (++slide_t[n] > 600) { slide_start[n] = 0; return; }
     if (!(R32(pl + PL_BG_CROSS1) & 1)) return;                          /* (in the air yet) */
-    int retro_is_player(uint32_t pl);
-    if (retro_is_player(pl) || R32(pl + PL_MODE) == PU_FROG) { slide_start[n] = 0; return; }
+    int retro_is_player(uint32_t pl), rt_retro_smb3_start_slide(uint32_t pl);
+    if (retro_is_player(pl)) {                                          /* (SMB1 Mario can't slide) */
+        int k = rt_retro_smb3_start_slide(pl); if (k < 0) return;
+        slide_start[n] = 0; if (k) rt_log("smb3", "player %d: the level starts sliding (SMB3 Mario's Player_Slide)", n + 1); return; }
+    if (R32(pl + PL_MODE) == PU_FROG) { slide_start[n] = 0; return; }
     if (!gcall(blk_ctx, blk_base, A_IS_SLIP_SAKA, 1, pl)) {             /* (the slope's flags can come a few frames after the landing) */
         if (++slide_start[n] > 12) { slide_start[n] = 0; rt_log("smb3", "player %d: the level starts sliding - landed on flat ground", n + 1); }
         return;

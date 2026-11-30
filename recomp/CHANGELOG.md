@@ -6,6 +6,34 @@ without re-deriving it.
 
 ---
 
+## 2026-11-29 (173) - Claude (instance 2): SMB3 Mario slides down slopes (#75)
+
+SMB3's slide, ported into smb3_physics.c (`Player_Slide` in smb3_player):
+- **The slope** comes from the host each frame (`slope_eff`, rt_retro.c `smb3_move`): NSMBW's foot
+  angle (dBc_c::getSakaAngle, 65536 a turn) as SMB3's Slope_PlayerVel_Effect (prg000) - flat under
+  ~7 degrees, 2 for the 1:2 slopes (NSMBW gives -4842), 3 for 45 degrees (-8192); downhill to the
+  right positive.
+- **`slope_slide`** (Player_DetectSolids, PRG008_BBB0..BC0D), on the ground: not sliding, down
+  alone on a slope starts it (not the Frog / Hammer suits: PowerUp_Ability bit 1); sliding,
+  Player_Slide += the slope's effect, capped at $40 either way, one less towards 0, and is
+  Player_XVel - on flat ground it runs down to 0, the end. In water it stops.
+- **While sliding**: B's press dropped (PRG008_A6DA), no ducking (PRG008_A6F2), no Player_RunFlag
+  (PRG008_AB62 - the meter drains), no spread-eagle run frame (Player_SetSpecialFrames); in the
+  air or with left / right / up held it ends, and the frame is PF_SLIDE_BIG / PF_SLIDE_SMALL
+  (PRG008_AEA2, end of common_ground_anims).
+- `rt_player_sliding` reports his Player_Slide, so the SMB3 stage's slide kill (#40) and the
+  meter rule (#72) see him.
+- The sliding start (#74) now covers him too: `rt_retro_smb3_start_slide` (LevelInit_StartSliding,
+  INC Player_Slide) once his own code runs and he's landed.
+- Tested (headless, settings retro_mario = 3, 1-5 from the map with a test Goomba on the slope):
+  "the level starts sliding (SMB3 Mario's Player_Slide)", frame $33, Player_Slide 4, 8, ... +2 a
+  frame on the 1:2 slope, +3 on the 45-degree one, held at $3F; the Goomba "slides into 72 -
+  killed", the stomp's bounce ending the slide. Down held on a slope (not the start) wasn't run.
+- RT_RETROLOG's SMB3 line adds the slope, Player_Slide and NSMBW's foot angle.
+- Not done: Player_SlideRate (SMB3's slope effect on walking - NSMBW's own uphill / downhill stays).
+
+---
+
 ## 2026-11-29 (172) - Claude (instance 2): SMB3 - sliding into an enemy kills it, not the player (#40, reopened)
 
 The user: sliding into SMB3 enemies still hurts. CHANGELOG 146's slide branch was right, but it

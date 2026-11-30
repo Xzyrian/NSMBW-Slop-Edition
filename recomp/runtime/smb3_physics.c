@@ -25,7 +25,7 @@ enum { PF_KICK_SMALL = 0x42, PF_KICK_BIG = 0x2D, PF_SKID_SMALL = 0x41, PF_SKID_B
        PF_SWIMIDLE_SMALL = 0x46, PF_SWIMIDLE_BIG = 0x3C, PF_TAILATKGROUND_BASE = 0x03, PF_TAILATKINAIR_BASE = 0x09,
        PF_DUCK_NOTRACCOON = 0x0F, PF_DUCK_RACCOON = 0x07, PF_THROWONGROUND_BASE = 0x0E, PF_THROWINAIR_BASE = 0x34,
        PF_RUNSMALL_BASE = 0x4C, PF_RUNBIG_BASE = 0x39, PF_TAILWAGFLY_BASE = 0x36, PF_TAILWAGFALL = 0x08,
-       PF_HOLDSMALL_BASE = 0x2E, PF_HOLDBIG_BASE = 0x29 };
+       PF_HOLDSMALL_BASE = 0x2E, PF_HOLDBIG_BASE = 0x29, PF_SLIDE_SMALL = 0x33, PF_SLIDE_BIG = 0x31 };
 
 /* ---- tables (prg008.asm) ---- */
 static const int8_t Player_XAccelMain[] = {
@@ -164,7 +164,7 @@ static const uint8_t Player_UphillSpeedVals[] = {0x00, 0x16, 0x15, 0x14, 0x13, 0
 static void ground_hcontrol(smb3_player *p, uint8_t mag) {
     uint8_t top = PLAYER_TOPWALKSPEED;
     if (p->Pad_Holding & SMB3_B) {
-        if (!p->Player_InAir && mag >= PLAYER_TOPRUNSPEED && !((int8_t)(mag - PLAYER_TOPRUNSPEED) < 0)) p->Player_RunFlag++;
+        if (!p->Player_InAir && !p->Player_Slide && mag >= PLAYER_TOPRUNSPEED && !((int8_t)(mag - PLAYER_TOPRUNSPEED) < 0)) p->Player_RunFlag++;
         top = PLAYER_TOPRUNSPEED;
         if (p->Player_Power == 0x7F) top = PLAYER_TOPPOWERSPEED;
     }
@@ -283,6 +283,30 @@ static void common_ground_anims(smb3_player *p) {
         if (!p->Player_InAir) { p->skid = 1; p->Player_Frame = Player_SkidFrame[p->Player_Suit ? 1 : 0]; }   /* (SND_LEVELSKID) */
     }
     if (p->Player_IsDucking) p->Player_Frame = Player_DuckFrame[PowerUp_Ability[p->Player_Suit] & 1];
+    if (p->Player_Slide) {                                              /* (PRG008_AEA2: in the air, or left / right / up held, ends it; the slide frame) */
+        if (p->Player_InAir || (p->Pad_Holding & (SMB3_LEFT | SMB3_RIGHT | SMB3_UP))) p->Player_Slide = 0;
+        p->Player_Frame = p->Player_Suit ? PF_SLIDE_BIG : PF_SLIDE_SMALL;
+    }
+}
+/* the slope under the feet (Player_DetectSolids, PRG008_BBB0..BC0D): sliding, Player_Slide takes
+   the slope's effect each frame, at most $40 either way, less 1 towards 0, and is Player_XVel;
+   not sliding, down alone on a slope (a suit that can slide: PowerUp_Ability bit 1 clear) starts
+   it. On flat ground it runs down to 0 - the slide's end. (Player_SlideRate, the walking
+   effect, stays NSMBW's) */
+static void slope_slide(smb3_player *p) {
+    if (p->Player_InAir) return;
+    if (p->Player_InWater) { p->Player_Slide = 0; return; }
+    int x = p->slope_eff;
+    if (!p->Player_Slide) {
+        if (!x || (PowerUp_Ability[p->Player_Suit] & 2)) return;
+        if ((p->Pad_Holding & (SMB3_DOWN | SMB3_LEFT | SMB3_RIGHT)) != SMB3_DOWN) return;
+        p->Player_Frame = p->Player_Suit ? PF_SLIDE_BIG : PF_SLIDE_SMALL;
+    }
+    int s = (int8_t)p->Player_Slide + x;
+    if (s >= 0x40) s = 0x40; else if (s <= -0x40) s = -0x40;
+    s--; if (s < 0) s += 2;                                              /* (DEC; negative: INC INC - one towards 0 either way) */
+    p->Player_Slide = (uint8_t)(int8_t)s;
+    p->Player_XVel = p->Player_Slide;
 }
 /* Player_SoarJumpFallFrame */
 static void soar_jump_fall_frame(smb3_player *p) {
@@ -376,6 +400,7 @@ static void swim_frog(smb3_player *p) {
 void smb3p_frame(smb3_player *p, uint8_t buttons, smb3_motion *m) {
     p->jumped = p->swam = p->tailwag = p->tailattack = p->frog_hop = 0;
     p->Pad_Holding = buttons; p->Pad_Input = buttons & ~p->pad_prev; p->pad_prev = buttons;
+    if (p->Player_Slide) p->Pad_Input &= (uint8_t)~SMB3_B;              /* (PRG008_A6DA) */
     p->Counter_1++;
     p->Counter_Wiggly = (uint8_t)((p->Counter_Wiggly & 0xF0) - 0x90);
     /* (Event_Countdown and the 7 after it: decremented together each frame) */
@@ -388,7 +413,7 @@ void smb3p_frame(smb3_player *p, uint8_t buttons, smb3_motion *m) {
     p->Player_FlipBits_OLD = p->Player_FlipBits;
     p->Player_InAir_OLD = p->Player_InAir;
     {   uint8_t y = p->Player_Suit;                                     /* (PRG008_A6F2: ducking) */
-        if (!y || y == SMB3_FROG || p->Player_IsHolding) p->Player_IsDucking = 0;
+        if (!y || y == SMB3_FROG || p->Player_IsHolding || p->Player_Slide) p->Player_IsDucking = 0;
         else if (p->Player_InAir) { if (p->Player_InWater) p->Player_IsDucking = 0; }
         else {
             p->Player_IsDucking = 0;
@@ -443,6 +468,7 @@ void smb3p_frame(smb3_player *p, uint8_t buttons, smb3_motion *m) {
         case SMB3_FROG: frog_ground(p); break;
         }
     }
+    slope_slide(p);
     /* ---- Player_PowerUpdate ---- */
     if (p->Player_FlyTime) {
         if (p->Player_FlyTime != 0xFF) {
@@ -482,7 +508,7 @@ void smb3p_fired(smb3_player *p) { p->Player_FireCount = 0x0B; }
 
 /* Player_SetSpecialFrames */
 void smb3p_special_frames(smb3_player *p) {
-    if (!(absv(p->Player_XVel) < 0x37) && !p->Player_FlyTime && !p->Player_IsDucking && !p->Player_InWater) {
+    if (!(absv(p->Player_XVel) < 0x37) && !p->Player_FlyTime && !p->Player_IsDucking && !p->Player_Slide && !p->Player_InWater) {
         int y = p->Player_WalkFrame & 3; if (!p->Player_Suit) y += 4;
         p->Player_Frame = Player_SpreadEagleFrames[y];
     }

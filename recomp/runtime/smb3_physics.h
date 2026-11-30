@@ -34,6 +34,7 @@ typedef struct smb3_player {
     uint8_t Player_IsHolding;      /* carrying something (holding frames) */
     uint8_t Player_StarInv;        /* star invincible (the somersault jump) */
     uint8_t PWing;                 /* the P-Wing: Player_FlyTime held at $FF */
+    int8_t slope_eff;              /* the ground's Slope_PlayerVel_Effect (prg000): 0 flat, -3/+3 45 degrees, -2/+2 the 1:2 slopes (+ downhill to the right) */
     /* state (the disassembly's RAM) */
     uint8_t Player_XVel, Player_YVel;          /* signed, 1/16 pixel a frame */
     uint8_t Player_XVelFrac, Player_YVelFrac;  /* the accumulated fractions (Player_XVelFrac,X) */
@@ -41,6 +42,7 @@ typedef struct smb3_player {
     uint8_t Player_FlipBits, Player_FlipBits_OLD;
     uint8_t Player_MoveLR;         /* 2 right, 1 left, 0 still */
     uint8_t Player_IsDucking;
+    uint8_t Player_Slide;          /* sliding down a slope: signed, it is Player_XVel while it lasts (issue #75) */
     uint8_t Player_Power;          /* the power meter: $7F full */
     uint8_t Player_PMeterCnt, Player_RunFlag, Player_FlyTime;
     uint8_t Player_WagCount, Player_TailCount, Player_TailAttack;

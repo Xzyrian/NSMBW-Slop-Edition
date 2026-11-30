@@ -367,7 +367,17 @@ static const char *state_name(ppc_context *ctx, uint8_t *base, uint32_t mgr) {
 }
 /* (smb3_stage_enemies.inc: a player sliding down a slope - NSMBW's Slip, the Penguin's slide - is
    SMB3's Player_Slide, issue #40) */
+/* (smb3_stage.c, a level that starts sliding: LevelInit_StartSliding for SMB3 Mario - INC Player_Slide
+   unless his suit can't slide, PowerUp_Ability bit 1: the Frog and Hammer suits) - 1 if he does */
+int rt_retro_smb3_start_slide(uint32_t pl) {
+    retro_t *r = retro_of(pl);
+    if (!r || r->style != STYLE_SMB3 || r->s3.Player_Suit == 4 || r->s3.Player_Suit == 6) return 0;
+    if (!r->controlled || r->s3.Player_InAir) return -1;               /* (his own code not running yet - the level's entrance - or his own landing a frame after NSMBW's) */                                   /* (his own landing comes a frame after NSMBW's: in the air the slide would end at once - again next frame) */
+    if (!r->s3.Player_Slide) r->s3.Player_Slide = 1;
+    return 1;
+}
 int rt_player_sliding(ppc_context *ctx, uint8_t *base, uint32_t pl) {
+    {   retro_t *r = retro_of(pl); if (r && r->style == STYLE_SMB3) return r->s3.Player_Slide != 0; }   /* (SMB3 Mario: his own Player_Slide, issue #75) */
     const char *s = state_name(ctx, base, pl + PL_STATE_MGR);
     return !strcmp(s, "Slip") || !strcmp(s, "PenguinSlide");
 }
@@ -468,6 +478,12 @@ static void smb3_move(ppc_context *ctx, uint8_t *base, retro_t *r, uint32_t pl) 
     int swim = !strcmp(st, "Swim");
     if (p->Player_InWater != swim) { p->Player_InWater = (uint8_t)swim; if (swim && !p->Player_InAir) p->Player_InAir = 1; }
     p->WaterSurface = swim && !(bg & BGC_WATER_SUBMERGED);
+    p->slope_eff = 0;                                                   /* (the slope under him: NSMBW's foot angle, dBc_c::getSakaAngle - 65536 a turn; SMB3's
+                                                                           45-degree slopes push 3, its 1:2 ones (26.6 degrees) 2, flat under 7 degrees: issue #75) */
+    if (bg & BGC_FOOT) {
+        int a = (int16_t)gcall(ctx, base, 0x800708C0u, 2, pl + 492, 0), m = a < 0 ? -a : a;
+        if (m >= 1277) { int k = m >= 6517 ? 3 : 2; p->slope_eff = (int8_t)(a < 0 ? k : -k); }   /* (y up: a negative angle goes down to the right - pushed right) */
+    }
     p->Player_IsHolding = R32(pl + PL_CARRY) != 0;
     p->Player_StarInv = (int)R32(pl + PL_STAR_TIMER) > 0;
     if (!r->was_controlled) {
@@ -805,10 +821,11 @@ void hle_fn_801438A0(ppc_context *ctx, uint8_t *base) {
     {   static int star = -1; if (star < 0) star = getenv("RT_RETRO_STAR") != NULL;      /* testing: invincible */
         if (star) W32(pl + 0x1070, 600); }
     {   static int lg = -1; if (lg < 0) lg = getenv("RT_RETROLOG") != NULL;     /* testing: a line per frame */
-        if (lg && r->style == STYLE_SMB3) rt_log("retro", "%s %s%s%s pos %.1f,%.1f bg %08X smb3 air %d xv %02X yv %02X power %02X fly %02X wag %02X tail %02X duck %d frame %02X flip %02X keys %04X",
+        if (lg && r->style == STYLE_SMB3) rt_log("retro", "%s %s%s%s pos %.1f,%.1f bg %08X smb3 air %d xv %02X yv %02X power %02X fly %02X wag %02X tail %02X duck %d frame %02X flip %02X keys %04X slope %d slide %02X angle %d",
                        r->controlled ? "smb3" : "nsmbw", state_name(ctx, base, pl + PL_STATE_MGR), R8(pl + PL_IS_DEMO) ? "/" : "", dst, RF(pl + PL_POS), RF(pl + PL_POS + 4),
                        R32(pl + PL_BG_CROSS1), r->s3.Player_InAir, r->s3.Player_XVel, r->s3.Player_YVel, r->s3.Player_Power, r->s3.Player_FlyTime, r->s3.Player_WagCount,
-                       r->s3.Player_TailAttack, r->s3.Player_IsDucking, r->s3.Player_Frame, r->s3.Player_FlipBits, R16(pl + PL_KEY + 4));
+                       r->s3.Player_TailAttack, r->s3.Player_IsDucking, r->s3.Player_Frame, r->s3.Player_FlipBits, R16(pl + PL_KEY + 4),
+                       r->s3.slope_eff, r->s3.Player_Slide, (int)(int16_t)gcall(ctx, base, 0x800708C0u, 2, pl + 492, 0));
         else if (lg) rt_log("retro", "%s %s%s%s pos %.1f,%.1f bg %08X smb1 st %d xs %02X ys %02X face %d keys %04X goal %d %.1f,%.1f",
                        r->controlled ? "smb1" : "nsmbw", state_name(ctx, base, pl + PL_STATE_MGR), R8(pl + PL_IS_DEMO) ? "/" : "", dst, RF(pl + PL_POS), RF(pl + PL_POS + 4),
                        R32(pl + PL_BG_CROSS1), *S1(r, "Player_State"), *S1(r, "Player_X_Speed"), *S1(r, "Player_Y_Speed"), *S1(r, "PlayerFacingDir"), R16(pl + PL_KEY + 4),
