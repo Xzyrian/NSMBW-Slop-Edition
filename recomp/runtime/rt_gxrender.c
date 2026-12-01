@@ -732,10 +732,12 @@ static void perf_report(void) {
  * graph (settings.ini frame_graph = 1 or RT_FRAMEGRAPH=1, rt_menu.c). "game" is what is left:
  * the game's own code (and the GX command processing that isn't drawing). */
 float g_ft_hist[256]; float g_ft_game_hist[256]; uint32_t g_ft_pos;
+uint64_t g_perf_swap_ns, g_perf_pump_ns;              /* (Windows: SwapBuffers / window messages, inside "present") */
+uint32_t g_shader_new, g_shader_cached;               /* (TEV programs compiled / loaded from shadercache.bin) */
 static void frametime_tick(void) {
     extern uint64_t g_disc_ns, g_idle_sleep_ns;
     static int init, thr_us, unlimited; static uint64_t last, d0, c0, k0, dc0, cp0, pr0, ax0, sl0; static int logged;
-    extern uint32_t g_gl_readbacks; static uint32_t rb0;
+    extern uint32_t g_gl_readbacks; static uint32_t rb0, sn0, sc0; static uint64_t sw0, pu0;
     static uint64_t win_t0, win_n, win_over16, win_over33; static float win_ms[1024]; static int win_k;
     if (!init) {
         init = 1;
@@ -743,6 +745,8 @@ static void frametime_tick(void) {
         if (e && *e) { thr_us = (int)(atof(e) * 1000); unlimited = 1; }
         else if (st > 0) { thr_us = st * 1000; unlimited = 1; }
         else thr_us = 18000;
+        extern int g_time_all_draws; const char *fg = getenv("RT_FRAMEGRAPH");
+        g_time_all_draws = unlimited || (fg ? *fg == '1' : rt_setting("frame_graph", 0) == 1);
     }
     uint64_t now = rt_now_ns();
     uint64_t dd = g_perf_draw_ns >= d0 ? g_perf_draw_ns - d0 : g_perf_draw_ns, cp = g_perf_copy_ns >= cp0 ? g_perf_copy_ns - cp0 : g_perf_copy_ns;
@@ -756,9 +760,12 @@ static void frametime_tick(void) {
             logged++;
             extern int smb3_active(void), smw_active(void);
             int scene = (int)R16(0x80428732u);
-            rt_log("slow", "frame %llu took %.1f ms: game %.1f, draws %.1f (texture decode %.1f, shader compile %.1f), efb copies %.1f (GPU read-backs %u), present %.1f, audio %.1f, disc %.1f, slept %.1f | scene %d%s",
-                   (unsigned long long)g_frames_presented, ms, game, dd / 1e6, (g_decode_ns - k0) / 1e6, (g_compile_ns - c0) / 1e6,
-                   cp / 1e6, g_gl_readbacks - rb0, pr / 1e6, ax / 1e6, (g_disc_ns - dc0) / 1e6, sl / 1e6, scene, smb3_active() ? " SMB3" : smw_active() ? " SMW" : "");
+            char shd[64] = "", prs[64] = "";
+            if (g_shader_new != sn0 || g_shader_cached != sc0) snprintf(shd, sizeof shd, ": %u new, %u from the cache", g_shader_new - sn0, g_shader_cached - sc0);
+            if (g_perf_swap_ns != sw0 || g_perf_pump_ns != pu0) snprintf(prs, sizeof prs, " (swap %.1f, window messages %.1f)", (g_perf_swap_ns - sw0) / 1e6, (g_perf_pump_ns - pu0) / 1e6);
+            rt_log("slow", "frame %llu took %.1f ms: game %.1f, draws %.1f (texture decode %.1f, shader compile %.1f%s), efb copies %.1f (GPU read-backs %u), present %.1f%s, audio %.1f, disc %.1f, slept %.1f | scene %d%s",
+                   (unsigned long long)g_frames_presented, ms, game, dd / 1e6, (g_decode_ns - k0) / 1e6, (g_compile_ns - c0) / 1e6, shd,
+                   cp / 1e6, g_gl_readbacks - rb0, pr / 1e6, prs, ax / 1e6, (g_disc_ns - dc0) / 1e6, sl / 1e6, scene, smb3_active() ? " SMB3" : smw_active() ? " SMW" : "");
         }
         if (!win_t0) win_t0 = now;
         if (win_k < 1024) win_ms[win_k++] = (float)ms;
@@ -772,7 +779,7 @@ static void frametime_tick(void) {
             win_t0 = now; win_n = win_over16 = win_over33 = 0; win_k = 0;
         }
     }
-    rb0 = g_gl_readbacks;
+    rb0 = g_gl_readbacks; sn0 = g_shader_new; sc0 = g_shader_cached; sw0 = g_perf_swap_ns; pu0 = g_perf_pump_ns;
     last = now; d0 = g_perf_draw_ns; c0 = g_compile_ns; k0 = g_decode_ns; dc0 = g_disc_ns; cp0 = g_perf_copy_ns; pr0 = g_perf_present_ns; ax0 = g_perf_ax_ns; sl0 = g_idle_sleep_ns;
 }
 
@@ -1168,23 +1175,31 @@ static void gl_copy_to_texture(int sx, int sy, int w, int h, uint32_t dest, int 
 static int gl_copy_into_texture(int sx, int sy, int w, int h, uint32_t dest, int fmt, int stride_bytes);
 static void gx_render_draw_impl(int prim, int vat, uint32_t count, const uint8_t *data);
 /* Draw time is measured on every 16th draw and counted 16 times (a level has ~8,000 draws a
-   frame: reading the clock around each one cost ~4% of the frame). Texture decodes and shader
-   compiles in the others are still counted in full (they're timed where they happen). */
+   frame: reading the clock around each one cost ~4% of the frame). Texture decodes, shader
+   compiles and GL batch submits (all timed where they happen) are counted in full, not 16 times. */
 int g_time_this_draw;
+int g_time_all_draws;                                  /* frame-time log / graph on: every draw timed (exact per frame) */
+extern uint64_t g_perf_flush_ns;
 void gx_render_draw(int prim, int vat, uint32_t count, const uint8_t *data) {
     static uint32_t seq;
     g_perf_drawcount++;
-    if (!(++seq & 15)) {
-        uint64_t s0 = g_compile_ns + g_decode_ns, t = rt_now_ns();
+    if (g_time_all_draws) {
+        uint64_t t = rt_now_ns();
         g_time_this_draw = 1;
         gx_render_draw_impl(prim, vat, count, data);
         g_time_this_draw = 0;
-        uint64_t dt = rt_now_ns() - t, sp = g_compile_ns + g_decode_ns - s0;
+        g_perf_draw_ns += rt_now_ns() - t;
+    } else if (!(++seq & 15)) {
+        uint64_t s0 = g_compile_ns + g_decode_ns + g_perf_flush_ns, t = rt_now_ns();
+        g_time_this_draw = 1;
+        gx_render_draw_impl(prim, vat, count, data);
+        g_time_this_draw = 0;
+        uint64_t dt = rt_now_ns() - t, sp = g_compile_ns + g_decode_ns + g_perf_flush_ns - s0;
         g_perf_draw_ns += dt > sp ? (dt - sp) * 16 + sp : dt;
     } else {
-        uint64_t s0 = g_compile_ns + g_decode_ns;
+        uint64_t s0 = g_compile_ns + g_decode_ns + g_perf_flush_ns;
         gx_render_draw_impl(prim, vat, count, data);
-        g_perf_draw_ns += g_compile_ns + g_decode_ns - s0;
+        g_perf_draw_ns += g_compile_ns + g_decode_ns + g_perf_flush_ns - s0;
     }
 }
 int g_null_render;                                           /* NSMBW_RENDERER=null: draw nothing (logic/timing tests; also labels the Windows title) */

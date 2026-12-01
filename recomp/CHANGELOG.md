@@ -6,6 +6,39 @@ without re-deriving it.
 
 ---
 
+## 2026-12-01 (199) - Claude (cloud, branch perf/cloud-optimization): first hitch log from the user's PC (#71)
+
+The user's log (Windows, RTX 4080, render_scale 3, frametime_log = 20, frame_graph = 1, ~19
+minutes, 159 slow frames). In play the frames were steady: p99 17.2-17.7 ms in most 10 s windows
+(paced to the 60 Hz display; the 17-18 ms frames are the display's timing, not work). The slow
+frames:
+- **Level enter / exit** (the spikes the user saw on the graph): most of the 33 / 50 / 66 / 83 ms
+  frames - whole multiples of 16.7 ms, with ~0 draws, in scenes 3 / 5 / 10 around scene changes:
+  the game itself drawing nothing for a few frames while it loads (as on the Wii). Not a problem.
+- **Shader compiles**: 4 frames, 22-71 ms (frames 453, 1471, 28187, 51638), each a TEV
+  configuration seen for the first time ever (shadercache.bin grew during the session). Next
+  time they come from the cache.
+- **Present**: 2 frames (216 ms, 40 ms) spent in "present" - SwapBuffers or the window's
+  messages (moving / resizing the window, or focus changes, block in the message loop).
+- 2 frames of 100-125 ms "game" in scene 5 with no draws: loading.
+
+To tell these apart next time, the log now says:
+- Each TEV program: "compiled in X ms" (new, saved for next time) or, when it took over 2 ms,
+  "loaded from shadercache.bin in X ms"; the slow-frame line counts both ("shader compile X: N
+  new, M from the cache").
+- Windows: "present X (swap Y, window messages Z)" - SwapBuffers vs the message loop.
+- Draw time: with frametime_log or frame_graph on, every draw is timed again (197's 1-in-16
+  sampling could put a slow draw's time on the frame 16 times: seen in the cloud as "draws"
+  longer than the frame). Off: still sampled, and GL batch submits (timed where they happen) are
+  now counted in full like decodes and compiles.
+
+Not done (a decision for the user): compiling every known TEV configuration before play (a list
+of keys shipped with the game, compiled at boot or behind a loading screen) would remove the
+first-time compile hitches on new PCs and after driver updates; the binary cache only helps
+from the second time on.
+
+---
+
 ## 2026-11-30 (198) - Claude (cloud, branch perf/cloud-optimization): GPU read-backs in the frame-time log
 
 Looking for hitch sources in the GL renderer (the cloud has Mesa's llvmpipe through EGL - the

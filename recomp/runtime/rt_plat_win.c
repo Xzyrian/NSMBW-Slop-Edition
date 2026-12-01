@@ -309,10 +309,14 @@ int plat_gl_present_begin(int *x, int *y, int *w, int *h, int *cw, int *ch) {
     return 1;
 }
 void plat_gl_present_end(void) {
+    extern uint64_t g_perf_swap_ns, g_perf_pump_ns;           /* (frame-time log: where a slow present went) */
+    uint64_t t0 = rt_now_ns();
     SwapBuffers(gl_dc);
+    uint64_t t1 = rt_now_ns(); g_perf_swap_ns += t1 - t0;
     ValidateRect(hwnd, NULL);
     fps_title();
     plat_pump();
+    g_perf_pump_ns += rt_now_ns() - t1;
 }
 static char title_note[120];
 static void set_title(double fps) {

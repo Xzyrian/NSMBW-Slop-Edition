@@ -300,6 +300,8 @@ static glprog *gl_program(const tevkey *k) {
             if (!pcache_state) pcache_load();
             uint64_t ph = fnv64(b.s, fnv64(VS, 0xCBF29CE484222325ull));
             GLuint pr = pcache_state > 0 ? pcache_get(ph) : 0;
+            extern uint32_t g_shader_new, g_shader_cached; int was_new = !pr;
+            if (pr) g_shader_cached++; else g_shader_new++;
             if (!pr) {
                 static GLuint vs;
                 if (!vs) vs = gl_compile(GL_VERTEX_SHADER, VS);
@@ -312,7 +314,10 @@ static glprog *gl_program(const tevkey *k) {
                 glDeleteShader(fs);
                 if (ok && pcache_state > 0) pcache_put(ph, pr);
             }
-            g_compile_ns += rt_now_ns() - tc0;
+            {   uint64_t dt = rt_now_ns() - tc0; g_compile_ns += dt;
+                if (was_new || dt > 2000000) rt_log("gl", "TEV program %d: %s in %.1f ms (frame %llu)%s", nprogs + 1,
+                                                    was_new ? "compiled" : "loaded from shadercache.bin", dt / 1e6, (unsigned long long)g_frames_presented,
+                                                    was_new && pcache_state > 0 ? " - saved, no compile next time" : ""); }
             free(b.s);
             g->key = *k; g->prog = pr; g->used = 1; nprogs++;
             glUseProgram(pr); gl_bound_prog = pr;
@@ -713,7 +718,7 @@ static void gl_draw(int prim, int vat, uint32_t count, const uint8_t *data) {
     {   static int slow = -1; if (slow < 0) slow = getenv("RT_SLOWXFORM") != NULL;   /* (testing: the per-vertex path) */
         if (slow) for (uint32_t i = 0; i < count; i++) { rawv r; decode_vertex(vat, &p, &r); transform_vertex(&r, &v[i]); }
         else xform_batch(vat, count, data, v); }
-    if (g_time_this_draw) g_perf_xform_ns += (rt_now_ns() - tx0) * 16;
+    { extern int g_time_all_draws; if (g_time_this_draw) g_perf_xform_ns += (rt_now_ns() - tx0) * (g_time_all_draws ? 1 : 16); }
     float sx = xf_f(0x101A), sy = xf_f(0x101B), sz = xf_f(0x101C), ox = xf_f(0x101D), oy = xf_f(0x101E), oz = xf_f(0x101F);
     float so_x = (float)((bp(0x59) & 0x3FF) * 2) - 342.0f, so_y = (float)(((bp(0x59) >> 10) & 0x3FF) * 2) - 342.0f;
     float bx = ox - 342.0f - so_x, by = oy - 342.0f - so_y;
