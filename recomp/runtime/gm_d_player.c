@@ -933,7 +933,16 @@ static void py_classInit(GM_CTX) {
     I2_FN(0x80144280u);
     R(3) = PY_SIZE;
     BL(0x80144294u, hle_AllocateMemoryBlock);
-    if (CMPS(R(3), 0) != 0) BL(0x801442A0u, fn_801442B0);
+    if (CMPS(R(3), 0) == 0) return;
+    /* players 9-32 (docs/MORE_PLAYERS.md): the constructor reads its player number as param & 15 -
+       a player 17-32 is made in slot p & 15 with its own values put there; and the actor's own
+       character is its body (identity & 7): the game's per-character code and resources are 8 */
+    extern uint32_t g_py_creating; void py_swap_player_slots(uint32_t a, uint32_t b);
+    uint32_t p = g_py_creating, hi = p >= 16 && p < MAX_PLAYERS;
+    if (hi) py_swap_player_slots(p & 15, p);
+    BL(0x801442A0u, fn_801442B0);
+    if (hi) { py_swap_player_slots(p & 15, p); gm_set_u8(R(3) + 909, (uint8_t)p); }
+    { uint32_t t = gm_u32(R(3) + 5332); if (PT_IS_DUP(t)) gm_set_u32(R(3) + 5332, PT_BODY(t)); }
 }
 /* preExecute: a rider takes its Yoshi's execution-stop mask for the base's preExecute */
 static void py_preExecute(GM_CTX, gptr self) {

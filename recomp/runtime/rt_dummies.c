@@ -28,6 +28,7 @@
  * Nothing from the tool for 3 s: its dummies leave. Not in an online game (its players are the
  * session's). Log lines [dummies]. */
 #include "rt.h"
+#include "mod_grow.h"
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -134,6 +135,13 @@ static void open_port(void) {
 }
 /* every update (rt_remotes.c) */
 void dummies_poll(void) {
+#ifndef _WIN32
+    { void rt_watch_rearm(void); rt_watch_rearm(); }               /* (RT_WATCH, tests: rt_plat_linux.c) */
+#endif
+    if (getenv("RT_TRACE_EXTRA")) {                                   /* (players 9+: the character table, when it changes) */
+        static uint32_t last[33]; uint32_t cur[33]; for (int i = 0; i < 33; i++) cur[i] = R32(GROW_daPyMng_mPlayerType + 4 * (uint32_t)i);
+        if (memcmp(cur, last, sizeof cur)) { char b[260]; int k = 0; for (int i = 0; i < 33; i++) k += snprintf(b + k, sizeof b - k, " %u", cur[i]); rt_log("players", "types now (frame %llu):%s", (unsigned long long)g_frames_presented, b); memcpy(last, cur, sizeof cur); }
+    }
     open_port();
     if (dsk == DBAD) return;
     for (int k = 0; k < 32; k++) {
@@ -203,7 +211,9 @@ static int solid(ppc_context *ctx, uint8_t *base, float wx, float wy) { return (
 static int standable(ppc_context *ctx, uint8_t *base, float wx, float wy) { return unit(ctx, base, wx, wy) != 0; }
 void dummies_player_exec(ppc_context *ctx, uint8_t *base, uint32_t pl) {
     int n = (int8_t)R8(pl + PL_PLR_NO);
-    if (n >= 8 && getenv("RT_TRACE_EXTRA")) { static uint64_t t; if (g_frames_presented - t >= 30) { t = g_frames_presented; rt_log("players", "player %d (actor %08X) runs at %.1f,%.1f (player 1 at %.1f,%.1f)", n + 1, pl, RF(pl + PL_POS), RF(pl + PL_POS + 4), plpos[0].x, plpos[0].y); } }
+    if (getenv("RT_TRACE_EXTRA") && n >= 0 && n < 32) {             /* (players 9+: docs/MORE_PLAYERS.md) */
+        static uint64_t t[32]; if (g_frames_presented - t[n] >= 90) { t[n] = g_frames_presented;
+            rt_log("players", "player %d (actor %08X): identity %u, body %u, at %.1f,%.1f", n + 1, pl, R32(GROW_daPyMng_mPlayerType + 4 * (uint32_t)n), R32(pl + 0x14D4), RF(pl + PL_POS), RF(pl + PL_POS + 4)); } }
     if (n < 0 || n >= 8) return;
     float x = RF(pl + PL_POS), y = RF(pl + PL_POS + 4);                 /* (its feet; y up) */
     plpos[n].x = x; plpos[n].y = y; plpos[n].frame = g_frames_presented;

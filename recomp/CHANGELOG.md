@@ -6,6 +6,42 @@ without re-deriving it.
 
 ---
 
+## 2026-11-30 (194) - Claude (instance 2): more players, stage 2 - characters for players 9-32
+
+docs/MORE_PLAYERS.md. Players 9-32 get character identities of their own, so their lives, coins and
+power-up are theirs (daPyMng_c's by-character tables, grown in stage 1).
+- Identities: 0-7 the game's, 9-32 the duplicates; 8 is never one - the game uses 8
+  (PLAYER_TYPE_e::COUNT) as "nobody" for star coins and checkpoints, in the save file too, so
+  this needs no patching and saves stay as they are. Body PT_BODY(t) = t & 7, hue group
+  PT_GROUP(t) = t >> 3 (32 -> 1). The grown tables have TABLE_ENTRIES = 33 (out/mod_grow.h).
+- The player actor's own mPlayerType (+0x14D4: physics, voice, effects - the base game's code)
+  is the body: gm_d_player.c sets it after the constructor; getCourseInPlayerModelType uses the
+  body for the model table (the create-item check keeps the identity).
+- The constructor (base game, fn_801442B0) reads its player number as param & 15: players 17-32
+  are constructed with their table entries swapped into slot p & 15 (py_swap_player_slots,
+  g_py_creating from createCourseInit), then swapped back and given their real number.
+- rt_huedup.c (new): a duplicate's model file is a hue-shifted copy of its body's (the file
+  loadResources picked - the game's or a pack's): +90 / +180 / +270 degrees by group. RGB565,
+  RGB5A3, RGBA8 pixels, CMPR end colours (keeping each block's mode), CI palettes; grey formats
+  as they are. The copy's materials were bound to the original's textures (absolute pointers
+  Bind leaves alone): words equal to one of the original's TEX0 / PLT0 (or their data) addresses
+  are moved to the copy's. Copies at 0x94000000-0x98000000 (mapped, unused, outside save
+  states); 6 files a group, ~4 MB.
+- Builds: out/mod_grow.h is now in build.py's header check (and the cloud script's): a table
+  change left runtime objects with the old addresses - here it wrote players' types into the
+  wrong place (Mario and Luigi became Orange and Black Toad). link_mod writes it only when it
+  changes.
+- RT_WATCH=<addr hex>,<len> (Linux test build): every write into those bytes logged with a host
+  backtrace (write-protect + single step); RT_TRACE_EXTRA also logs the character table as it
+  changes and each player's identity / body.
+Tested (headless): 2 + 24 extra (32 players): Mario and Luigi as chosen, the 24 hue-shifted
+duplicates (all three groups, 18 file copies), players 17-32 with their own numbers. 3 bots:
+as before (their own colours). SMB3 1-1: as before.
+Not yet: players 9+ have no controller; game-over / continue reset lives for characters 0-7
+only; HUD and menus show 8; extras that aren't fully entered start in bubbles.
+
+---
+
 ## 2026-11-30 (193) - Claude (instance 2): more players, stage 1 - players 9-32 exist in a level
 
 Goal now 32 players (user: "max 32"); local play stays 8. docs/MORE_PLAYERS.md.

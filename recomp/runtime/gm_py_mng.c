@@ -450,7 +450,7 @@ static uint32_t py_getCourseInPlayerModelType(GM_CTX, uint32_t p) {
     R(4) = R(3) << 2;
     R(3) = gm_u8(PY_CREATE_ITEM + R(4) + 3) & 8; CR0(ctx, R(3));
     if (R(3)) { R(3) = 4; return 4; }
-    R(3) = gm_u32(PY_MODEL_TYPES + R(4));
+    R(3) = gm_u32(PY_MODEL_TYPES + (R(4) & 0x1C));                   /* (identities 8-31: their body's model, t & 7) */
     return R(3);
 }
 /* setCarryOverYoshiInfo(player, color, fruit) / getYoshiColor / getYoshiFruit: a Yoshi kept for the next course */
@@ -1081,9 +1081,23 @@ static void py_test_extra_entries(void) {           /* RT_TEST_EXTRA_PLAYERS=n: 
     for (int k = 0; k < n; k++) {
         uint32_t pn = 8 + (uint32_t)k;
         gm_set_u32(PY_ENTRY + 4 * pn, 1);
-        gm_set_u32(PY_TYPE + 4 * pn, pn % 8);
+        gm_set_u32(PY_TYPE + 4 * pn, pn == 8 ? 32 : pn);  /* (identity: 9-31, and 32 for player 9 - 8 is "nobody"; body t & 7, hue group PT_GROUP) */
     }
 }
+/* the player-indexed tables of two players swapped (the actor's constructor reads its player number
+   as param & 15: players 17-32 are made in slot p & 15 with their own values there, then swapped back) */
+void py_swap_player_slots(uint32_t a, uint32_t b) {
+    static const struct { uint32_t t, el; } T[] = {
+        {GROW_daPyMng_mPlayerEntry, 4}, {GROW_daPyMng_m_playerID, 4}, {GROW_daPyMng_m_yoshiID, 4}, {GROW_daPyMng_mCourseInList, 4},
+        {GROW_daPyMng_m_yoshiColor, 1}, {GROW_daPyMng_m_yoshiFruit, 4}, {GROW_daPyMng_mPlayerType, 4}, {GROW_daPyMng_m_quakeTimer, 4},
+        {GROW_daPyMng_m_quakeEffectFlag, 4}, {GROW_daPyMng_m_star_time, 2}, {GROW_daPyMng_m_star_count, 2}};
+    for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++) {
+        uint8_t x[4], y[4]; uint32_t el = T[i].el;
+        memcpy(x, G(T[i].t + a * el), el); memcpy(y, G(T[i].t + b * el), el);
+        memcpy(G(T[i].t + a * el), y, el); memcpy(G(T[i].t + b * el), x, el);
+    }
+}
+uint32_t g_py_creating = 0xFF;                       /* (the player createCourseInit is making now: gm_d_player.c's constructor call) */
 static void py_create_extra(GM_CTX, uint32_t flags, gptr pos, float dx) {
     uint32_t saved[32]; memcpy(saved, ctx->r, sizeof saved);
     gptr p3 = ctx->r[1] - 64;                                  /* (a Point3d below this frame: the guest stack has room) */
@@ -1094,7 +1108,9 @@ static void py_create_extra(GM_CTX, uint32_t flags, gptr pos, float dx) {
         x += dx;
         gm_set_f32(p3, x); gm_set_f32(p3 + 4, y); gm_set_f32(p3 + 8, z);
         R(3) = 13; R(4) = (flags & 0xFFFF0000u) | pn; R(5) = p3; R(6) = 0; R(7) = 0;
+        g_py_creating = pn;
         BL(0x8180629Cu, hle_create__13dStageActor_cF6ActorsUiP7Point3dP6S16VecUc);
+        g_py_creating = 0xFF;
         made++;
     }
     memcpy(ctx->r, saved, sizeof saved);
@@ -1103,7 +1119,13 @@ static void py_create_extra(GM_CTX, uint32_t flags, gptr pos, float dx) {
 /* createCourseInit: choose entry positions and create every player, including the multiplayer
    spawn-order shuffle and spacing rules. The stack arrays intentionally retain the original layout:
    the first shuffle slot and any unused tail contain the caller's previous stack contents. */
+static void py_types_log(const char *when) {
+    if (!getenv("RT_TRACE_EXTRA")) return;
+    char b[200]; int k = 0; for (uint32_t i = 0; i < MAX_PLAYERS; i++) k += snprintf(b + k, sizeof b - k, " %u", gm_u32(PY_TYPE + 4 * i));
+    rt_log("players", "types %s:%s", when, b);
+}
 static void py_createCourseInit(GM_CTX) {
+    py_types_log("before createCourseInit");
     py_test_extra_entries();
     uint32_t cr_in = ctx->cr;
     PY_FN(0x81805DA0u);
@@ -1271,6 +1293,7 @@ entry_direction:
         GM_LOOP();
     }
     py_create_extra(GM_PASS, R(29), sp + 76, 16.0f);
+    py_types_log("after (normal path)");
     goto finish;
 
 ordinary_entry:
@@ -1292,6 +1315,7 @@ ordinary_entry:
         GM_LOOP();
     }
     py_create_extra(GM_PASS, R(30), sp + 152, 16.0f);
+    py_types_log("after (ordinary path)");
 finish:
     R(3) = gm_u32(0x81860000u - 300); R(4) = gm_u32(sp + 188);
     if (CMPU(R(3), R(4)) != 0) { BL(0x81806340u, mfn_81844FCC); return; }

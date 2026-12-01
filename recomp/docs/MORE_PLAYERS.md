@@ -73,13 +73,16 @@ What has to grow, by kind:
 
 - **Stage 1 done (CHANGELOG 193):** the daPyMng_c tables are 32 long (link time), players 9-32
   are created, run and are drawn (RT_TEST_EXTRA_PLAYERS=n). Up to 8 players: unchanged.
+- **Stage 2 done (CHANGELOG 194):** identities 9-32 for players 9-32 (8 skipped: it's the game's
+  "nobody"), body t & 7, hue-shifted copies of the body's model file (rt_huedup.c). Tables are 33
+  long. The actor's own type is the body; players 17-32 are constructed through a slot swap.
 
 ## Plan (stages; each is its own commits and CHANGELOG entries)
 
 1. **Feasibility spike**: move the `daPyMng_c` / start-info tables to 32-entry space at link
    time, raise the player-manager's loops, and get a 9th player actor into a level (test hook,
    no menus). This is the riskiest step and shows whether the rest is practical.
-2. **Identities**: characters 8-31 as hue-shifted duplicates (chars table, models, renderer tint).
+2. **Identities**: characters 9-32 as hue-shifted duplicates (done: identity in the tables, body in the actor, copied model files).
 3. **Level play for 9-32**: the remaining global tables, the game key / controller channels for
    slots 9-32, camera and scroll with 32, the HUD, then the actor classes in kind 3 by how
    often they appear (goal pole first).
