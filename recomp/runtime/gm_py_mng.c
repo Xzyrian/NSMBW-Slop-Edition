@@ -14,30 +14,31 @@
  *
  * createCourseInit also builds the players and preserves the original spawn-order stack layout. */
 #include "gm_i2.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 #include "rt_powerup.h"                      /* (the new power-ups: PU_COUNT) */
 RT_STATE_FILE                                   /* (game code: its variables are part of a save state) */
 
 
 /* ---- the module's arrays (its .bss / .data) */
 #define PY_ACT_INFO         0x8185E888u /* u64 mActPlayerInfo: a bit per player in play (high word, low word at +4) */
-#define PY_ENTRY            0x8185E890u /* s32 mPlayerEntry[8]: the player takes part */
-#define PY_PLAYER_ID        0x8185E8B4u /* fBaseID_e m_playerID[8] */
-#define PY_YOSHI_ID         0x8185E8D4u /* fBaseID_e m_yoshiID[8] */
-#define PY_COURSE_IN_LIST   0x8185E8F4u /* s32 mCourseInList[8] */
-#define PY_YOSHI_COLOR      0x8185E914u /* u8 m_yoshiColor[8]: the Yoshi a player brings into the next course */
-#define PY_YOSHI_FRUIT      0x8185E91Cu /* s32 m_yoshiFruit[8] */
-#define PY_TYPE             0x8185E93Cu /* PLAYER_TYPE_e mPlayerType[8]: player -> character */
-#define PY_MODE             0x8185E95Cu /* PLAYER_MODE_e mPlayerMode[8 characters]: power-up */
-#define PY_CREATE_ITEM      0x8185E97Cu /* PLAYER_CREATE_ITEM_e mCreateItem[8 characters] (bit 4 bubble, 8 Toad rescue ...) */
-#define PY_COIN             0x8185E99Cu /* s32 mCoin[8 characters] */
+#define PY_ENTRY            GROW_daPyMng_mPlayerEntry /* s32 mPlayerEntry[8]: the player takes part */
+#define PY_PLAYER_ID        GROW_daPyMng_m_playerID /* fBaseID_e m_playerID[8] */
+#define PY_YOSHI_ID         GROW_daPyMng_m_yoshiID /* fBaseID_e m_yoshiID[8] */
+#define PY_COURSE_IN_LIST   GROW_daPyMng_mCourseInList /* s32 mCourseInList[8] */
+#define PY_YOSHI_COLOR      GROW_daPyMng_m_yoshiColor /* u8 m_yoshiColor[8]: the Yoshi a player brings into the next course */
+#define PY_YOSHI_FRUIT      GROW_daPyMng_m_yoshiFruit /* s32 m_yoshiFruit[8] */
+#define PY_TYPE             GROW_daPyMng_mPlayerType /* PLAYER_TYPE_e mPlayerType[8]: player -> character */
+#define PY_MODE             GROW_daPyMng_mPlayerMode /* PLAYER_MODE_e mPlayerMode[8 characters]: power-up */
+#define PY_CREATE_ITEM      GROW_daPyMng_mCreateItem /* PLAYER_CREATE_ITEM_e mCreateItem[8 characters] (bit 4 bubble, 8 Toad rescue ...) */
+#define PY_COIN             GROW_daPyMng_mCoin /* s32 mCoin[8 characters] */
 #define GAME_RULE           0x8185FE04u /* dGameRule_s::current (the module's game rules) */
 #define GR_INFINITE_LIVES   5           /*   bool infinite_lives */
-#define PY_DEATH_COUNT      0x8185EAF0u /* s32 mDeathCount[8 characters] (with infinite lives: deaths instead of lives) */
-#define PY_STAR_TIME       0x8185EAD0u /* u16 m_star_time[8] (names corrected in part 102: setSceneChangeInfo / create) */
-#define PY_STAR_COUNT        0x8185EAE0u /* u16 m_star_count[8] */
-#define PY_QUAKE_TIMER      0x8185E9BCu /* s32 m_quakeTimer[8] */
-#define PY_QUAKE_EFFECT     0x8185E9DCu /* s32 m_quakeEffectFlag[8] */
-#define PY_REST             0x81851D8Cu /* s32 mRest[8 characters]: lives (initialised data: 5 each) */
+#define PY_DEATH_COUNT      GROW_daPyMng_mDeathCount /* s32 mDeathCount[8 characters] (with infinite lives: deaths instead of lives) */
+#define PY_STAR_TIME       GROW_daPyMng_m_star_time /* u16 m_star_time[8] (names corrected in part 102: setSceneChangeInfo / create) */
+#define PY_STAR_COUNT        GROW_daPyMng_m_star_count /* u16 m_star_count[8] */
+#define PY_QUAKE_TIMER      GROW_daPyMng_m_quakeTimer /* s32 m_quakeTimer[8] */
+#define PY_QUAKE_EFFECT     GROW_daPyMng_m_quakeEffectFlag /* s32 m_quakeEffectFlag[8] */
+#define PY_REST             GROW_daPyMng_mRest /* s32 mRest[8 characters]: lives (initialised data: 5 each) */
 #define PY_DEFAULT_TYPES    0x81849BE4u /* dMj2dGame_c::scDefaultPlayerTypes[8] */
 #define PY_MODEL_TYPES      0x818494E4u /* the course-in model per character (a table of 8 s32) */
 #define PY_PANIC_STRINGS    0x818494E4u /* (the same block: the file name at +84, format at +125 / +167) */
@@ -449,7 +450,7 @@ static uint32_t py_getCourseInPlayerModelType(GM_CTX, uint32_t p) {
     R(4) = R(3) << 2;
     R(3) = gm_u8(PY_CREATE_ITEM + R(4) + 3) & 8; CR0(ctx, R(3));
     if (R(3)) { R(3) = 4; return 4; }
-    R(3) = gm_u32(PY_MODEL_TYPES + R(4));
+    R(3) = gm_u32(PY_MODEL_TYPES + (R(4) & 0x1C));                   /* (identities 8-31: their body's model, t & 7) */
     return R(3);
 }
 /* setCarryOverYoshiInfo(player, color, fruit) / getYoshiColor / getYoshiFruit: a Yoshi kept for the next course */
@@ -586,6 +587,12 @@ static void py_stopYoshiBGM(GM_CTX) {
     R(3) = gm_u32(SND_SCENE_MGR); R(4) = 512;
     BL(0x818072C8u, fn_8019be60__11SndSceneMgrFi_8019BD20);
 }
+/* players 9-32 (docs/MORE_PLAYERS.md): the per-frame loops run on past the original 8 only when one of them
+   takes part, so games of up to 8 stay as the PowerPC code ran them */
+static int py_more_players(void) {
+    for (uint32_t p = 8; p < MAX_PLAYERS; p++) if (gm_u32(PY_ENTRY + 4 * p) || gm_u32(PY_PLAYER_ID + 4 * p)) return 1;
+    return 0;
+}
 /* executeLastPlayer / executeLastAll: the frame's last step for each Yoshi, then each player */
 static void py_executeLast(GM_CTX, uint32_t slot, const uint32_t ra[4]) {
     for (uint32_t i = 0, left = 8;; i++) {
@@ -604,6 +611,17 @@ static void py_executeLast(GM_CTX, uint32_t slot, const uint32_t ra[4]) {
         left--; NV_R(29, left); NV_R(30, p + 1);
         if (CMPU(left, 0) <= 0) break;
         GM_LOOP();
+    }
+    if (!py_more_players()) return;
+    for (uint32_t i = 8; i < MAX_PLAYERS; i++) {                        /* (players 9-32: their Yoshis, then them) */
+        R(3) = gm_u32(PY_YOSHI_ID + 4 * i);
+        if (!R(3)) continue;
+        BL(ra[0], hle_search__7fBase_cFUi);
+        if (CMPU(R(3), 0) != 0) vcall(GM_PASS, ra[1], R(3), slot);
+    }
+    for (uint32_t p = 8; p < MAX_PLAYERS; p++) {
+        R(3) = p; BL(ra[2], hle_getPlayer__9daPyMng_cFi);
+        if (CMPU(R(3), 0) != 0) vcall(GM_PASS, ra[3], R(3), slot);
     }
 }
 static void py_executeLastPlayer(GM_CTX) {
@@ -1057,10 +1075,58 @@ static void py_setHipAttackQuake(GM_CTX, uint32_t type, uint32_t plr) {
     GM_LOOP();                                                           /* (the jump back to the return) */
 }
 
+/* ---- players 9-32 (docs/MORE_PLAYERS.md; stage 1: created after the original 8, next to them) */
+static void py_test_extra_entries(void) {           /* RT_TEST_EXTRA_PLAYERS=n: players 9..8+n enter (duplicate characters) */
+    static int n = -1; if (n < 0) { const char *e = getenv("RT_TEST_EXTRA_PLAYERS"); n = e ? atoi(e) : 0; if (n > MAX_PLAYERS - 8) n = MAX_PLAYERS - 8; }
+    for (int k = 0; k < n; k++) {
+        uint32_t pn = 8 + (uint32_t)k;
+        gm_set_u32(PY_ENTRY + 4 * pn, 1);
+        gm_set_u32(PY_TYPE + 4 * pn, pn == 8 ? 32 : pn);  /* (identity: 9-31, and 32 for player 9 - 8 is "nobody"; body t & 7, hue group PT_GROUP) */
+    }
+}
+/* the player-indexed tables of two players swapped (the actor's constructor reads its player number
+   as param & 15: players 17-32 are made in slot p & 15 with their own values there, then swapped back) */
+void py_swap_player_slots(uint32_t a, uint32_t b) {
+    static const struct { uint32_t t, el; } T[] = {
+        {GROW_daPyMng_mPlayerEntry, 4}, {GROW_daPyMng_m_playerID, 4}, {GROW_daPyMng_m_yoshiID, 4}, {GROW_daPyMng_mCourseInList, 4},
+        {GROW_daPyMng_m_yoshiColor, 1}, {GROW_daPyMng_m_yoshiFruit, 4}, {GROW_daPyMng_mPlayerType, 4}, {GROW_daPyMng_m_quakeTimer, 4},
+        {GROW_daPyMng_m_quakeEffectFlag, 4}, {GROW_daPyMng_m_star_time, 2}, {GROW_daPyMng_m_star_count, 2}};
+    for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++) {
+        uint8_t x[4], y[4]; uint32_t el = T[i].el;
+        memcpy(x, G(T[i].t + a * el), el); memcpy(y, G(T[i].t + b * el), el);
+        memcpy(G(T[i].t + a * el), y, el); memcpy(G(T[i].t + b * el), x, el);
+    }
+}
+uint32_t g_py_creating = 0xFF;                       /* (the player createCourseInit is making now: gm_d_player.c's constructor call) */
+static void py_create_extra(GM_CTX, uint32_t flags, gptr pos, float dx) {
+    uint32_t saved[32]; memcpy(saved, ctx->r, sizeof saved);
+    gptr p3 = ctx->r[1] - 64;                                  /* (a Point3d below this frame: the guest stack has room) */
+    float x = gm_f32(pos), y = gm_f32(pos + 4), z = gm_f32(pos + 8);
+    int made = 0;
+    for (uint32_t pn = 8; pn < MAX_PLAYERS; pn++) {
+        if (!gm_u32(PY_ENTRY + 4 * pn)) continue;
+        x += dx;
+        gm_set_f32(p3, x); gm_set_f32(p3 + 4, y); gm_set_f32(p3 + 8, z);
+        R(3) = 13; R(4) = (flags & 0xFFFF0000u) | pn; R(5) = p3; R(6) = 0; R(7) = 0;
+        g_py_creating = pn;
+        BL(0x8180629Cu, hle_create__13dStageActor_cF6ActorsUiP7Point3dP6S16VecUc);
+        g_py_creating = 0xFF;
+        made++;
+    }
+    memcpy(ctx->r, saved, sizeof saved);
+    if (made) rt_log("players", "players 9+: %d created (stage 1)", made);
+}
 /* createCourseInit: choose entry positions and create every player, including the multiplayer
    spawn-order shuffle and spacing rules. The stack arrays intentionally retain the original layout:
    the first shuffle slot and any unused tail contain the caller's previous stack contents. */
+static void py_types_log(const char *when) {
+    if (!getenv("RT_TRACE_EXTRA")) return;
+    char b[200]; int k = 0; for (uint32_t i = 0; i < MAX_PLAYERS; i++) k += snprintf(b + k, sizeof b - k, " %u", gm_u32(PY_TYPE + 4 * i));
+    rt_log("players", "types %s:%s", when, b);
+}
 static void py_createCourseInit(GM_CTX) {
+    py_types_log("before createCourseInit");
+    py_test_extra_entries();
     uint32_t cr_in = ctx->cr;
     PY_FN(0x81805DA0u);
     gptr sp = gm_frame_sp;
@@ -1226,6 +1292,8 @@ entry_direction:
         if (CMPU(R(26), 0) <= 0) break;
         GM_LOOP();
     }
+    py_create_extra(GM_PASS, R(29), sp + 76, 16.0f);
+    py_types_log("after (normal path)");
     goto finish;
 
 ordinary_entry:
@@ -1246,6 +1314,8 @@ ordinary_entry:
         if (!more) break;
         GM_LOOP();
     }
+    py_create_extra(GM_PASS, R(30), sp + 152, 16.0f);
+    py_types_log("after (ordinary path)");
 finish:
     R(3) = gm_u32(0x81860000u - 300); R(4) = gm_u32(sp + 188);
     if (CMPU(R(3), R(4)) != 0) { BL(0x81806340u, mfn_81844FCC); return; }

@@ -19,6 +19,7 @@
  *   - a death starts the level again; Exit Course or a side exit: SMW's map (smw_leave_level,
  *     NSMBW to the setup scene SMW runs over).
  * Not yet: SMW's objects, blocks, items, enemies, its status bar, the goal, vertical levels. */
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 #include "rt.h"
 #include "smw.h"
 #include "snes.h"
@@ -46,10 +47,10 @@ extern const uint8_t smw_rom[]; extern const uint32_t smw_rom_size;
 #define G_DINFO         (0x80430000u - 24708)
 #define PL_POS          0x0AC
 #define PL_PLR_NO       0x38D
-#define WP_ENTRY_TABLE  (0x81860000u - 6000)
-#define MOD_PY_REST     0x81851D8Cu
-#define WP_ACTIVE_TABLE (0x81860000u - 5828)
-#define WP_SCENE_TABLE  (0x81860000u - 5796)
+#define WP_ENTRY_TABLE  (GROW_daPyMng_mPlayerEntry)
+#define MOD_PY_REST     GROW_daPyMng_mRest
+#define WP_ACTIVE_TABLE (GROW_daPyMng_mPlayerType)
+#define WP_SCENE_TABLE  (GROW_daPyMng_mPlayerMode)
 #define A_MDL_SCALES    0x80370DA8u
 #define NSCALES         7
 #define A_PROC_SETUP       0x80164FD0u

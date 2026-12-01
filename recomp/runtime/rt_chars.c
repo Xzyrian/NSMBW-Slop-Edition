@@ -27,6 +27,7 @@
  * character shows ui/characters/<id>/portrait.png (also overrides those four when present),
  * swapped into the card's Mario picture pane (its TexMap points at our texture). */
 #include "rt.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 #include "rt_charpack.h"
 RT_STATE_FILE                                   /* (this file's variables are part of a save state: rt_state.c) */
 
@@ -77,12 +78,12 @@ const char *chars_tag_of_player(int n) { int s = slot_of_player(n); return s >= 
 const char *chars_tag_of_slot(int s) { return s >= 0 && s < 8 ? slot_tag[s] : ""; }
 
 /* ---- guest addresses (USA rev 2) ---- */
-#define MOD_PY_ENTRY      0x8185E890u   /* daPyMng_c::mPlayerEntry[8] */
-#define MOD_PY_TYPE       0x8185E93Cu   /* daPyMng_c::mPlayerType[8] (by player) */
-#define MOD_PY_REST       0x81851D8Cu   /* daPyMng_c::mRest[8] (by type) */
+#define MOD_PY_ENTRY      GROW_daPyMng_mPlayerEntry   /* daPyMng_c::mPlayerEntry[8] */
+#define MOD_PY_TYPE       GROW_daPyMng_mPlayerType   /* daPyMng_c::mPlayerType[8] (by player) */
+#define MOD_PY_REST       GROW_daPyMng_mRest   /* daPyMng_c::mRest[8] (by type) */
 #define MOD_DEFAULT_TYPES 0x81849BE4u   /* dMj2dGame_c::scDefaultPlayerTypes[8] */
-#define MOD_PY_MODE       0x8185E95Cu   /* daPyMng_c::mPlayerMode[8] (by type) */
-#define MOD_PY_CREATE_ITEM 0x8185E97Cu  /* daPyMng_c::mCreateItem[8] (by type) */
+#define MOD_PY_MODE       GROW_daPyMng_mPlayerMode   /* daPyMng_c::mPlayerMode[8] (by type) */
+#define MOD_PY_CREATE_ITEM GROW_daPyMng_mCreateItem  /* daPyMng_c::mCreateItem[8] (by type) */
 #define G_GAME_FLAG       0x80429F80u   /* dInfo_c::mGameFlag */
 #define GF_MULTI_MODE     0x10
 #define MOD_KEY_REMOCON   0x8185FB1Cu   /* per channel: the controller object (vtable +0x20: trig(mask)) */

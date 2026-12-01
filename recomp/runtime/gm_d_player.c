@@ -15,6 +15,7 @@
  * code calls either way. Which functions are on and how they were verified: see the list before
  * the entry points at the end. */
 #include "gm_i2.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 #include "rt_powerup.h"                      /* (the new power-ups: pu_tab for the game's 7-entry tables) */
 RT_STATE_FILE                                   /* (game code: its variables are part of a save state) */
 
@@ -129,8 +130,8 @@ RT_STATE_FILE                                   /* (game code: its variables are
 #define RUMBLE_PROPEL_FLY   0x803250ECu /* "***---***---*----**-----*----**-----*-----**-----*" */
 #define STATE_PLAYER_EAT    0x80376530u /* dAcPy_c::StateID_PlayerEat */
 #define STATE_DEMO_IN_DOOR  0x80376670u /* dAcPy_c::StateID_DemoInDoor */
-#define PY_REST_MOD         0x81851D8Cu /* daPyMng_c::mRest[8] (the module's) */
-#define PY_TYPE_MOD         0x8185E93Cu /* daPyMng_c::mPlayerType[8] (the module's) */
+#define PY_REST_MOD         GROW_daPyMng_mRest /* daPyMng_c::mRest[8] (the module's) */
+#define PY_TYPE_MOD         GROW_daPyMng_mPlayerType /* daPyMng_c::mPlayerType[8] (the module's) */
 #define PY_REST_GAME        0x80354E90u /* (the game's own arrays, without the module) */
 #define PY_TYPE_GAME        0x80354E60u
 /* profiles */
@@ -932,7 +933,16 @@ static void py_classInit(GM_CTX) {
     I2_FN(0x80144280u);
     R(3) = PY_SIZE;
     BL(0x80144294u, hle_AllocateMemoryBlock);
-    if (CMPS(R(3), 0) != 0) BL(0x801442A0u, fn_801442B0);
+    if (CMPS(R(3), 0) == 0) return;
+    /* players 9-32 (docs/MORE_PLAYERS.md): the constructor reads its player number as param & 15 -
+       a player 17-32 is made in slot p & 15 with its own values put there; and the actor's own
+       character is its body (identity & 7): the game's per-character code and resources are 8 */
+    extern uint32_t g_py_creating; void py_swap_player_slots(uint32_t a, uint32_t b);
+    uint32_t p = g_py_creating, hi = p >= 16 && p < MAX_PLAYERS;
+    if (hi) py_swap_player_slots(p & 15, p);
+    BL(0x801442A0u, fn_801442B0);
+    if (hi) { py_swap_player_slots(p & 15, p); gm_set_u8(R(3) + 909, (uint8_t)p); }
+    { uint32_t t = gm_u32(R(3) + 5332); if (PT_IS_DUP(t)) gm_set_u32(R(3) + 5332, PT_BODY(t)); }
 }
 /* preExecute: a rider takes its Yoshi's execution-stop mask for the base's preExecute */
 static void py_preExecute(GM_CTX, gptr self) {

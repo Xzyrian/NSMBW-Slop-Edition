@@ -2,6 +2,7 @@
  * Ported from the 8-player module's v0.6.5 source and checked against its USA rev 2
  * recompiled bodies. The original guest calls and loop back-edge polls are retained. */
 #include "gm_i2.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE
 
 #define ST_INSTANCE    0x8042A1C8u
@@ -14,12 +15,12 @@ RT_STATE_FILE
 #define ST_MINI_GAME   0x8042A220u
 #define ST_AUTOBOOT    0x8185F8D9u
 #define ST_START_INFO  0x8185EB84u
-#define ST_PLAYER_TYPE 0x8185E93Cu
-#define ST_REST        0x81851D8Cu
-#define ST_MODE        0x8185E890u
-#define ST_ENTRY       0x8185E99Cu
-#define ST_COIN        0x8185E97Cu
-#define ST_CREATE_ITEM 0x8185E95Cu
+#define ST_PLAYER_TYPE GROW_daPyMng_mPlayerType
+#define ST_REST        GROW_daPyMng_mRest
+#define ST_MODE        GROW_daPyMng_mPlayerEntry
+#define ST_ENTRY       GROW_daPyMng_mCoin
+#define ST_COIN        GROW_daPyMng_mCreateItem
+#define ST_CREATE_ITEM GROW_daPyMng_mPlayerMode
 #define ST_COINS       0x803741B0u
 #define ST_COIN_FLAGS  0x8184EF20u
 
@@ -99,8 +100,8 @@ static void stage_setNextScene(GM_CTX) {
         NV_R(29, gm_u32(R(13) - 22224));
         CMPS(R(29), 0);
         if (R(29) != 0) {
-            NV_R(30, 0x8185E93Cu);
-            NV_R(31, 0x81851D8Cu);
+            NV_R(30, GROW_daPyMng_mPlayerType);
+            NV_R(31, GROW_daPyMng_mRest);
             NV_R(28, 0);
             do {
                 R(0) = gm_u32(R(30));
@@ -293,18 +294,18 @@ static void stage_exitRestore(GM_CTX) {
     R(11) = gm_u32(R(5) + 48);
     gm_set_u8(R(3) + 36, R(9));
     R(9) = 0x81860000u;
-    NV_R(29, 0x8185E95Cu);
+    NV_R(29, GROW_daPyMng_mPlayerMode);
     NV_R(30, 0x81850000u);
     gm_set_u8(R(3) + 35, R(8));
     R(8) = 0x81860000u;
     gm_set_u8(R(3) + 896, R(7));
     R(7) = 0x81860000u;
     NV_R(28, 0);
-    R(6) = 0x8185E97Cu;
-    R(7) = 0x8185E93Cu;
-    R(8) = 0x8185E890u;
-    R(9) = 0x8185E99Cu;
-    R(10) = 0x81851D8Cu;
+    R(6) = GROW_daPyMng_mCreateItem;
+    R(7) = GROW_daPyMng_mPlayerType;
+    R(8) = GROW_daPyMng_mPlayerEntry;
+    R(9) = GROW_daPyMng_mCoin;
+    R(10) = GROW_daPyMng_mRest;
     gm_set_u32(R(3) + 56, R(11));
     R(11) = R(5) + 135;
     R(12) = R(29) - 4;
@@ -362,7 +363,7 @@ static void stage_exitClear(GM_CTX) {
     if (R(3) == 0) {
         R(3) = 8; ctx->ctr = R(3);
         R(3) = 0x81860000u;
-        R(4) = 0x8185E97Cu;
+        R(4) = GROW_daPyMng_mCreateItem;
         R(5) = ST_START_INFO;
         R(3) = R(4) - 4;
         R(4) = R(5) + 204;

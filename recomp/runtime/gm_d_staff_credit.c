@@ -1,10 +1,11 @@
 /* gm_d_staff_credit.c - dStaffCreditScore_c: eight-player coin totals,
  * high-score presentation and winner-animation coordination in the credits. */
 #include "gm_i2.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE
 
 #define SCS_FRAME   (0x81860000u - 300)
-#define SCS_ACTIVE  (0x81860000u - 5828)
+#define SCS_ACTIVE  (GROW_daPyMng_mPlayerType)
 #define SCS_RES     0x81850000u
 #define SCS_END     (0x80990000u + 22440)
 

@@ -27,6 +27,7 @@
  * Guest functions are called with gcall(); state machines are driven through the state
  * manager's vtable (sStateMgr: +0x18 changeState, +0x28 getStateID). */
 #include "rt.h"
+#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 #include "smb3.h"                               /* ../SMB3Disassembly/port */
 #include "smw.h"                                /* ../SMWDisassembly/port */
 #include "smb3_stage.h"
@@ -76,10 +77,10 @@ enum { SE_SYS_DECIDE = 121, SE_SYS_BACK = 122 };
 #define G_SETUP_STATE_ID  0x80371870u   /* dRemoconMng_c::dConnect_c::StateID_Setup */
 #define G_DISABLE_OPENING_MOVIE 0x8000678Au   /* fFeat::disable_opening_movie (settings.ini skip_opening_movie) */
 /* data the 8-player module moved to its own area (8 players instead of 4) */
-#define MOD_PY_TYPE       0x8185E93Cu   /* daPyMng_c::mPlayerType[8] */
-#define MOD_PY_MODE       0x8185E95Cu   /* daPyMng_c::mPlayerMode[8] */
-#define MOD_PY_CREATE_ITEM 0x8185E97Cu  /* daPyMng_c::mCreateItem[8] */
-#define MOD_PY_REST       0x81851D8Cu   /* daPyMng_c::mRest[8] */
+#define MOD_PY_TYPE       GROW_daPyMng_mPlayerType   /* daPyMng_c::mPlayerType[8] */
+#define MOD_PY_MODE       GROW_daPyMng_mPlayerMode   /* daPyMng_c::mPlayerMode[8] */
+#define MOD_PY_CREATE_ITEM GROW_daPyMng_mCreateItem  /* daPyMng_c::mCreateItem[8] */
+#define MOD_PY_REST       GROW_daPyMng_mRest   /* daPyMng_c::mRest[8] */
 #define MOD_DEFAULT_TYPES 0x81849BE4u   /* dMj2dGame_c::scDefaultPlayerTypes[8] */
 #define MOD_OVERLAY_RES   0x8185FA14u   /* mDvd overlay resource flag (setOverlayRes) */
 #define MOD_GAME_VERSION  0x8185ED00u   /* region/revision: the profile table differs */
