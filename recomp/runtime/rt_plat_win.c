@@ -131,7 +131,7 @@ static void prof_add(uint32_t leaf, uint32_t caller, uint32_t ext) {
 static void prof_write(void) {
     char p[1200]; snprintf(p, sizeof p, "%s/nsmbw_profile.txt", g_root);
     FILE *f = fopen(p, "w"); if (!f) return;
-    fprintf(f, "# samples %llu lost %llu | columns: count leaf_offset caller_offset in_windows_dll|scene<<8\n", (unsigned long long)prof_samples, (unsigned long long)prof_lost);
+    fprintf(f, "# samples %llu lost %llu | columns: count leaf_offset caller_offset in_windows_dll\n", (unsigned long long)prof_samples, (unsigned long long)prof_lost);
     while (InterlockedExchange(&prof_lock, 1)) Sleep(0);
     for (int i = 0; i < PROF_N; i++) if (prof[i].count >= 2) fprintf(f, "%u %X %X %u\n", prof[i].count, prof[i].leaf, prof[i].caller, prof[i].ext);
     InterlockedExchange(&prof_lock, 0);
@@ -161,7 +161,6 @@ static DWORD WINAPI prof_main(LPVOID arg) {
                 if (in_image(c.Rip)) caller = (uint32_t)(c.Rip - img_base);
             }
             ResumeThread(prof_target);
-            ext |= (uint32_t)(R16(0x80428732u) & 0xFF) << 8;        /* (the scene: 3 world map, 5 stage... - per scene in profile_win.py) */
             while (InterlockedExchange(&prof_lock, 1)) Sleep(0);
             prof_add(leaf, caller, ext); prof_samples++;
             InterlockedExchange(&prof_lock, 0);
@@ -174,8 +173,7 @@ static void prof_start(void) {
     /* Off unless NSMBW_PROFILE=1: suspending the game thread 1000 times a second costs it time
        on every sample, and when the sampler thread is descheduled while the game thread is
        suspended the game stalls for a whole scheduler slice (~15 ms) - a hitch. */
-    const char *e = getenv("NSMBW_PROFILE");
-    if (!(e ? *e == '1' : rt_setting("profiler", 0) == 1)) return;   /* (or settings.ini profiler = 1: tools/profile_win.py) */
+    const char *e = getenv("NSMBW_PROFILE"); if (!(e && *e == '1')) return;
     img_base = (uintptr_t)GetModuleHandleA(NULL);
     IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)img_base; IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(img_base + dos->e_lfanew);
     img_end = img_base + nt->OptionalHeader.SizeOfImage;
