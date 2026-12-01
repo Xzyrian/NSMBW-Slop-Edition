@@ -34,6 +34,7 @@ enum {
     GL_DEPTH_COMPONENT24 = 0x81A6, GL_DEPTH_COMPONENT = 0x1902,
     GL_NEAREST = 0x2600, GL_LINEAR = 0x2601, GL_LINEAR_MIPMAP_LINEAR = 0x2703, GL_NEAREST_MIPMAP_NEAREST = 0x2700, GL_TEXTURE_MAX_LEVEL = 0x813D, GL_TEXTURE_MAG_FILTER = 0x2800, GL_TEXTURE_MIN_FILTER = 0x2801,
     GL_TEXTURE_WRAP_S = 0x2802, GL_TEXTURE_WRAP_T = 0x2803, GL_REPEAT = 0x2901, GL_CLAMP_TO_EDGE = 0x812F, GL_MIRRORED_REPEAT = 0x8370,
+    GL_TEXTURE_BUFFER = 0x8C2A, GL_RGBA32F = 0x8814, GL_MAX_TEXTURE_BUFFER_SIZE = 0x8C2B,
     GL_TEXTURE0 = 0x84C0, GL_ARRAY_BUFFER = 0x8892, GL_ELEMENT_ARRAY_BUFFER = 0x8893, GL_STREAM_DRAW = 0x88E0,
     GL_FRAGMENT_SHADER = 0x8B30, GL_VERTEX_SHADER = 0x8B31, GL_COMPILE_STATUS = 0x8B81, GL_LINK_STATUS = 0x8B82, GL_INFO_LOG_LENGTH = 0x8B84,
     GL_FRAMEBUFFER = 0x8D40, GL_READ_FRAMEBUFFER = 0x8CA8, GL_DRAW_FRAMEBUFFER = 0x8CA9, GL_RENDERBUFFER = 0x8D41,
@@ -117,7 +118,10 @@ enum {
     X(void, glGenRenderbuffers, (GLsizei n, GLuint *r)) \
     X(void, glBindRenderbuffer, (GLenum t, GLuint r)) \
     X(void, glRenderbufferStorage, (GLenum t, GLenum f, GLsizei w, GLsizei h)) \
-    X(void, glBlitFramebuffer, (GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GLint dy0, GLint dx1, GLint dy1, GLbitfield m, GLenum f))
+    X(void, glBlitFramebuffer, (GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GLint dy0, GLint dx1, GLint dy1, GLbitfield m, GLenum f)) \
+    X(void, glTexBuffer, (GLenum t, GLenum ifmt, GLuint buf)) \
+    X(void, glVertexAttribIPointer, (GLuint i, GLint n, GLenum t, GLsizei stride, const void *p)) \
+    X(void, glGetIntegerv, (GLenum p, GLint *v))
 
 #define RT_GL_DECL(ret, name, args) typedef ret (GLAPIENTRY *PFN_##name) args; extern PFN_##name name;
 RT_GL_FUNCS(RT_GL_DECL)

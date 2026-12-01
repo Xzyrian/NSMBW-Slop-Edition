@@ -6,6 +6,38 @@ without re-deriving it.
 
 ---
 
+## 2026-12-01 (202) - Claude (cloud, branch perf/cloud-optimization): GPU vertex path (settings.ini gpu_vertex = 1)
+
+User: move the vertex math to the GPU (the Ryzen 7 PRO 5850U spent 15-20 ms a frame on it; its
+Radeon iGPU draws the game).
+- **VSG** (rt_gxgl.inc): a vertex shader doing what xform_batch does after decoding - position
+  matrix (per-vertex index or the default), projection, GX viewport -> GL clip space, the eye
+  normal, both color channels' lighting (material / ambient sources, up to 8 lights, diffuse
+  functions, spot / specular attenuation), texgen (regular matrices with 2x4 / 3x4, color
+  texgen, emboss pass-through), dual-tex post matrices with normalization; lit colors truncated
+  to 0..255 like the CPU path's bytes.
+- **Per vertex** (gvx_vertices, rt_gxrender.c; 48 + 12 x texgens bytes): the decoded position,
+  both colors, normal, the matrix indices (position + 8 texgens) and record number, and each
+  texgen's source (row / form chosen on the CPU, as before). Decoding stays on the CPU.
+- **Per XF state** a 204-vec4 record (gvx_record): projection, viewport, lighting and texgen
+  setup, XF matrices (0x000-0x0FF), normal matrices (0x400-0x45F), post matrices (0x500-0x5FF),
+  lights. One per change of g_xf_gen / the scissor offset within a batch (~4% of draws in 1-1:
+  most draws share it), in a texture buffer (RGBA32F, unit 15) uploaded with the batch, so
+  batching works as before. Up to 256 records a batch (or what GL_MAX_TEXTURE_BUFFER_SIZE allows).
+- Batches are per path (glstate.gvx, its own vertex array object); each TEV program has a VSG
+  variant (glprog.gvx / alt), compiled when first needed and cached like the others; the shader
+  precompiler (201) builds the variant in use. Texgens with binormal / tangent sources: the CPU
+  path, per draw. If VSG doesn't link on a driver: logged, the CPU path from then on.
+- settings.ini `gpu_vertex` (off by default until checked on Windows; RT_GPU_VERTEX=0/1). The
+  perf report says what share of draws took it.
+Checked in the cloud (Mesa llvmpipe, 1x): CPU path vs GPU path, frames every 60-90 compared -
+1-1 (2,460 frames), title demos, world 8's map: identical but for scattered single pixels on
+the 3D map (triangle edges: the GPU's float math) and the character-select highlight (animated
+by the clock: differs between any two runs). 100% of draws took the GPU path. CPU time for
+vertices in 1-1 (frames 600-1800, every draw timed): 1.52 -> 0.61 ms (what's left: decoding).
+
+---
+
 ## 2026-12-01 (201) - Claude (cloud, branch perf/cloud-optimization): shaders compiled up front; CPU check in the log (#71)
 
 User: compile the shaders up front (the slow PC: Ryzen 7 PRO 5850U, its Radeon iGPU's driver took

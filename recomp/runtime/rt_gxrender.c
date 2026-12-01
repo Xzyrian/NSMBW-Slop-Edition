@@ -763,6 +763,121 @@ static void xform_batch(int vat, uint32_t count, const uint8_t *data, vtx *out) 
 }
 #undef P
 
+/* ---- GPU vertex path (CHANGELOG 202, rt_gxgl.inc gvx_*): the vertices are decoded here as
+   above, but transformed, lit and texgen'd by the vertex shader (VSG). Per vertex: the raw
+   position, colors, normal, each texgen's source (row / form as above) and the matrix indices;
+   per XF state a record (gvx_record) the shader reads from a texture buffer. Not bit-identical to
+   the CPU path (the GPU's float math), checked by comparing frames. */
+#define GVX_REC 204                                     /* vec4s per record */
+static int gvx_supported(int vat) {
+    const xfplan *P = xfplan_get(vat);
+    for (int t = 0; t < P->ntex; t++) {
+        int row = P->tg[t].row, type = P->tg[t].type;
+        if (!(row == 0 || row == 1 || (row >= 5 && row <= 12))) return 0;   /* binormal / tangent sources: CPU */
+        if (type > 3) return 0;
+    }
+    return P->ntex <= 8;
+}
+static void gvx_record(float *r) {
+    memset(r, 0, sizeof(float) * 4 * GVX_REC);
+    const xfplan *P = xfplan_get(0);                     /* (the vertex-format parts aren't used here) */
+    float *v;
+    for (int i = 0; i < 6; i++) r[i] = P->proj[i];
+    r[6] = (float)P->ortho; r[7] = (float)P->nchan;
+    float sx = xf_f(0x101A), sy = xf_f(0x101B), sz = xf_f(0x101C), ox = xf_f(0x101D), oy = xf_f(0x101E), oz = xf_f(0x101F);
+    float so_x = (float)((bp(0x59) & 0x3FF) * 2) - 342.0f, so_y = (float)(((bp(0x59) >> 10) & 0x3FF) * 2) - 342.0f;
+    r[8] = sx; r[9] = sy; r[10] = sz; r[11] = (float)P->ntex;
+    r[12] = ox - 342.0f - so_x; r[13] = oy - 342.0f - so_y; r[14] = oz; r[15] = (float)P->dual;
+    for (int ch = 0; ch < 2; ch++) for (int comp = 0; comp < 2; comp++) {
+        uint32_t ctl = xf_r(0x0E + ch + 2 * comp);
+        uint32_t mask = ((ctl >> 2) & 15) | (((ctl >> 11) & 15) << 4);
+        v = r + 4 * (4 + ch * 2 + comp);
+        v[0] = (float)((ctl & 1) | (((ctl >> 6) & 1) << 1) | (((ctl >> 1) & 1) << 2) | (((ctl >> 9) & 1) << 3) | (((ctl >> 10) & 1) << 4));
+        v[1] = (float)((ctl >> 7) & 3); v[2] = (float)((ctl & 2) ? mask : 0);
+    }
+    for (int ch = 0; ch < 2; ch++) {
+        uint32_t matr = xf_r(0x0C + ch), ambr = xf_r(0x0A + ch);
+        v = r + 4 * (8 + ch);  v[0] = (float)(matr >> 24); v[1] = (float)((matr >> 16) & 255); v[2] = (float)((matr >> 8) & 255); v[3] = (float)(matr & 255);
+        v = r + 4 * (10 + ch); v[0] = (float)(ambr >> 24); v[1] = (float)((ambr >> 16) & 255); v[2] = (float)((ambr >> 8) & 255); v[3] = (float)(ambr & 255);
+    }
+    for (int t = 0; t < 8; t++) {
+        uint32_t info = xf_r(0x40 + t), post = xf_r(0x50 + t);
+        v = r + 4 * (12 + t);
+        v[0] = (float)((info >> 4) & 7); v[1] = (float)((info >> 1) & 1); v[2] = (float)((post >> 8) & 1); v[3] = (float)(post & 63);
+    }
+    for (uint32_t w = 0; w < 0x100; w++) r[4 * 20 + w] = xf_f(w);
+    for (uint32_t w = 0; w < 0x60; w++) r[4 * 84 + w] = xf_f(0x400 + w);
+    for (uint32_t w = 0; w < 0x100; w++) r[4 * 108 + w] = xf_f(0x500 + w);
+    for (int l = 0; l < 8; l++) {
+        uint32_t base = 0x600 + (uint32_t)l * 0x10, lc = gx.xf_mem[base + 3];
+        v = r + 4 * (172 + l * 4);
+        v[0] = (float)(lc >> 24); v[1] = (float)((lc >> 16) & 255); v[2] = (float)((lc >> 8) & 255); v[3] = (float)(lc & 255);
+        v[4] = xf_f(base + 10); v[5] = xf_f(base + 11); v[6] = xf_f(base + 12); v[7] = xf_f(base + 4);
+        v[8] = xf_f(base + 13); v[9] = xf_f(base + 14); v[10] = xf_f(base + 15); v[11] = xf_f(base + 5);
+        v[12] = xf_f(base + 6); v[13] = xf_f(base + 7); v[14] = xf_f(base + 8); v[15] = xf_f(base + 9);
+    }
+}
+/* per vertex: pos 3f | col0 4ub | col1 4ub | nrm 3f | idx 4u (pn,tm0-2 / tm3-6 / tm7 / record) | src[ntex] 3f */
+static void gvx_vertices(int vat, uint32_t count, const uint8_t *data, uint8_t *out, size_t stride, uint32_t rec, int nsrc) {
+    const xfplan *PP = xfplan_get(vat);
+#define P (*PP)
+    const uint8_t *p = data;
+    for (uint32_t n = 0; n < count; n++, out += stride) {
+        rawv r;
+        r.pnidx = P.def_pn;
+        if (P.pn_vtx) r.pnidx = *p++ & 63;
+        for (int i = 0; i < 8; i++) { r.tmidx[i] = P.def_tm[i]; if (P.tm_vtx[i]) r.tmidx[i] = *p++ & 63; }
+        r.pos[0] = r.pos[1] = r.pos[2] = 0;
+        if (P.pt) {
+            const uint8_t *q = P.pt == 1 ? p : indexed(0, &p, P.pt);
+            for (int i = 0; i < P.pcnt; i++) r.pos[i] = rcomp(&q, P.pfmt, P.psc);
+            if (P.pt == 1) p = q;
+        }
+        memset(r.nrm, 0, sizeof r.nrm);
+        if (P.nt) {
+            float bt[6];
+            float *dst[3] = {r.nrm, bt, bt + 3};
+            if (P.nt == 1) { for (int k = 0; k < (P.nbt ? 3 : 1); k++) for (int i = 0; i < 3; i++) dst[k][i] = rcomp(&p, P.nfmt, P.nsc); }
+            else if (P.nbt && P.idx3) { for (int k = 0; k < 3; k++) { const uint8_t *q = indexed(1, &p, P.nt); q += k * 3 * (P.nfmt >= 4 ? 4 : P.nfmt >= 2 ? 2 : 1); for (int i = 0; i < 3; i++) dst[k][i] = rcomp(&q, P.nfmt, P.nsc); } }
+            else { const uint8_t *q = indexed(1, &p, P.nt); for (int k = 0; k < (P.nbt ? 3 : 1); k++) for (int i = 0; i < 3; i++) dst[k][i] = rcomp(&q, P.nfmt, P.nsc); }
+        }
+        for (int ci = 0; ci < 2; ci++) {
+            if (!P.ct[ci]) { r.col[ci][0] = r.col[ci][1] = r.col[ci][2] = r.col[ci][3] = 255; continue; }
+            if (P.ct[ci] == 1) read_color(&p, P.cfmt[ci], r.col[ci]);
+            else { const uint8_t *q = indexed(2 + ci, &p, P.ct[ci]); read_color(&q, P.cfmt[ci], r.col[ci]); }
+        }
+        for (int t = 0; t < 8; t++) {
+            r.tc[t][0] = r.tc[t][1] = 0;
+            if (!P.tt[t]) continue;
+            const uint8_t *q = P.tt[t] == 1 ? p : indexed(4 + t, &p, P.tt[t]);
+            r.tc[t][0] = rcomp(&q, P.tfmt[t], P.tsc[t]);
+            if (P.tcnt[t]) r.tc[t][1] = rcomp(&q, P.tfmt[t], P.tsc[t]);
+            if (P.tt[t] == 1) p = q;
+        }
+        float *f = (float *)out;
+        f[0] = r.pos[0]; f[1] = r.pos[1]; f[2] = r.pos[2];
+        uint8_t *c = out + 12;
+        for (int ch = 0; ch < 2; ch++) for (int q = 0; q < 4; q++) { float cv = r.col[ch][q]; c[ch * 4 + q] = cv <= 0 ? 0 : cv >= 255 ? 255 : (uint8_t)cv; }
+        f = (float *)(out + 20); f[0] = r.nrm[0]; f[1] = r.nrm[1]; f[2] = r.nrm[2];
+        uint32_t *ix = (uint32_t *)(out + 32);
+        ix[0] = (uint32_t)r.pnidx | (uint32_t)r.tmidx[0] << 8 | (uint32_t)r.tmidx[1] << 16 | (uint32_t)r.tmidx[2] << 24;
+        ix[1] = (uint32_t)r.tmidx[3] | (uint32_t)r.tmidx[4] << 8 | (uint32_t)r.tmidx[5] << 16 | (uint32_t)r.tmidx[6] << 24;
+        ix[2] = (uint32_t)r.tmidx[7]; ix[3] = rec;
+        f = (float *)(out + 48);
+        for (int t = 0; t < nsrc; t++, f += 3) {
+            if (t >= P.ntex) { f[0] = 0; f[1] = 0; f[2] = 1; continue; }
+            int row = P.tg[t].row;
+            float src[3] = {0, 0, 1};
+            if (row == 0) { src[0] = r.pos[0]; src[1] = r.pos[1]; src[2] = r.pos[2]; }
+            else if (row == 1) { src[0] = r.nrm[0]; src[1] = r.nrm[1]; src[2] = r.nrm[2]; }
+            else if (row >= 5 && row <= 12) { src[0] = r.tc[row - 5][0]; src[1] = r.tc[row - 5][1]; src[2] = 1; }
+            if (!P.tg[t].form) src[2] = 1.0f;
+            f[0] = src[0]; f[1] = src[1]; f[2] = src[2];
+        }
+    }
+#undef P
+}
+
 static void to_screen(vtx *v) {
     float iw = v->w != 0 ? 1.0f / v->w : 0;
     float sx = xf_f(0x101A), sy = xf_f(0x101B), sz = xf_f(0x101C), ox = xf_f(0x101D), oy = xf_f(0x101E), oz = xf_f(0x101F);
@@ -798,6 +913,9 @@ static void perf_report(void) {
         rt_log("perf", "%.1f fps | per frame: %.2f ms total = draws %.2f (vertex decode/transform %.2f, shader lookup %.2f, GL submit %.2f in %.0f batches for %.0f draws) + efb copies %.2f + present %.2f + audio %.2f + game code/idle %.2f",
                1000.0 / wall, wall, d, g_perf_xform_ns / 1e6 / n, g_perf_key_ns / 1e6 / n, g_perf_flush_ns / 1e6 / n, g_perf_batches / n, g_perf_drawcount / n, c, pr, ax, wall - d - c - pr - ax);
         if (g_idle_sleep_ns) rt_log("perf", "  (of which the CPU slept %.2f ms per frame instead of spinning while the game waited)", g_idle_sleep_ns / 1e6 / n);
+        {   extern uint64_t g_gvx_draws, g_cpu_draws;
+            if (g_gvx_draws) rt_log("perf", "  GPU vertex path: %.0f%% of draws (%.0f on the CPU path per frame)", 100.0 * (double)g_gvx_draws / (double)(g_gvx_draws + g_cpu_draws), (double)g_cpu_draws / n);
+            g_gvx_draws = g_cpu_draws = 0; }
         g_perf_flush_ns = 0; g_perf_batches = 0; g_idle_sleep_ns = 0;
     }
     t0 = now; f0 = g_frames_presented; g_perf_drawcount = 0; g_perf_draw_ns = g_perf_copy_ns = g_perf_present_ns = g_perf_ax_ns = g_perf_xform_ns = g_perf_key_ns = 0;

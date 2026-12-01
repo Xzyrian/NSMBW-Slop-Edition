@@ -41,7 +41,8 @@ typedef struct {
 /* uniform values of one draw (compared bytewise, so always memset before filling) */
 typedef struct { GLint regs[16], kon[16], aref[2], cs[16], im[24], inddim[8], mapdim[32]; } gluni;
 
-typedef struct { tevkey key; gluni ucache; int ucache_ok; GLuint prog; GLint u_reg, u_konst, u_aref, u_indmtx, u_cscale, u_mapdim, u_inddim; int used; } glprog;
+typedef struct { tevkey key; gluni ucache; int ucache_ok; GLuint prog; GLint u_reg, u_konst, u_aref, u_indmtx, u_cscale, u_mapdim, u_inddim; int used;
+                 int gvx; void *alt; } glprog;              /* (gvx: the GPU vertex path's variant, VSG; alt: the other variant) */
 #define NPROG 4096
 static glprog progs[NPROG];
 static GLuint gl_bound_prog;           /* program currently bound with glUseProgram */
@@ -55,6 +56,105 @@ static const char *VS =
     "out vec4 vC0; out vec4 vC1; out vec3 vT[8];\n"
     "void main() { gl_Position = aPos; vC0 = aC0; vC1 = aC1;\n"
     "  vT[0] = aT0; vT[1] = aT1; vT[2] = aT2; vT[3] = aT3; vT[4] = aT4; vT[5] = aT5; vT[6] = aT6; vT[7] = aT7; }\n";
+
+/* the GPU vertex path's vertex shader (CHANGELOG 202): rt_gxrender.c's xform_batch on the GPU.
+   Per vertex the raw data (gvx_vertices); per XF state a record in uXF (gvx_record: projection,
+   viewport, lighting / texgen setup, XF matrices and lights). */
+static const char *VSG =
+    "#version 330 core\n"
+    "layout(location=0) in vec3 aPos; layout(location=1) in vec4 aC0; layout(location=2) in vec4 aC1;\n"
+    "layout(location=3) in vec3 aT[8]; layout(location=11) in vec3 aNrm; layout(location=12) in uvec4 aIdx;\n"
+    "uniform samplerBuffer uXF;\n"
+    "out vec4 vC0; out vec4 vC1; out vec3 vT[8];\n"
+    "int B;\n"
+    "vec4 R(int i) { return texelFetch(uXF, B + i); }\n"
+    "float NW(int w) { return texelFetch(uXF, B + 84 + (w >> 2))[w & 3]; }\n"
+    "vec4 light(int ch, vec3 pos, vec3 n, vec4 vcol) {\n"
+    "  vec4 o = vec4(0.0);\n"
+    "  for (int comp = 0; comp < 2; comp++) {\n"
+    "    vec4 cfg = R(4 + ch * 2 + comp); int fl = int(cfg.x);\n"
+    "    vec4 mat = (fl & 1) != 0 ? vcol : R(8 + ch), amb = (fl & 2) != 0 ? vcol : R(10 + ch), res;\n"
+    "    if ((fl & 4) == 0) res = mat;\n"
+    "    else {\n"
+    "      vec4 acc = amb; int dfn = int(cfg.y), mask = int(cfg.z);\n"
+    "      for (int l = 0; l < 8; l++) {\n"
+    "        if (((mask >> l) & 1) == 0) continue;\n"
+    "        vec4 L0 = R(172 + l * 4), L1 = R(173 + l * 4), L2 = R(174 + l * 4), L3 = R(175 + l * 4);\n"
+    "        vec3 L = L1.xyz - pos; float dist2 = L.x * L.x + L.y * L.y + L.z * L.z, dist = sqrt(dist2);\n"
+    "        if (dist > 0.0) L /= dist;\n"
+    "        float ndl = n.x * L.x + n.y * L.y + n.z * L.z;\n"
+    "        float d = dfn == 0 ? 1.0 : dfn == 1 ? ndl : max(ndl, 0.0), att = 1.0;\n"
+    "        if ((fl & 8) != 0) {\n"
+    "          float a0 = L1.w, a1 = L2.w, a2 = L3.x, k0 = L3.y, k1 = L3.z, k2 = L3.w; vec3 ld = L2.xyz;\n"
+    "          if ((fl & 16) != 0) {\n"
+    "            float cs = max(L.x * ld.x + L.y * ld.y + L.z * ld.z, 0.0);\n"
+    "            float ca = max(a0 + a1 * cs + a2 * cs * cs, 0.0), da = k0 + k1 * dist + k2 * dist2;\n"
+    "            att = da != 0.0 ? ca / da : 0.0;\n"
+    "          } else {\n"
+    "            float hn = n.x * ld.x + n.y * ld.y + n.z * ld.z; if (ndl <= 0.0) hn = 0.0; hn = max(hn, 0.0);\n"
+    "            float ca = a0 + a1 * hn + a2 * hn * hn, da = k0 + k1 * hn + k2 * hn * hn;\n"
+    "            att = da != 0.0 ? ca / da : 0.0; att = max(att, 0.0);\n"
+    "          }\n"
+    "        }\n"
+    "        acc += L0 * d * att;\n"
+    "      }\n"
+    "      res = mat * clamp(acc, 0.0, 255.0) / 255.0;\n"
+    "    }\n"
+    "    if (comp == 0) o.rgb = res.rgb; else o.a = res.a;\n"
+    "  }\n"
+    "  return o;\n"
+    "}\n"
+    "void main() {\n"
+    "  B = int(aIdx.w);\n"
+    "  int pn = int(aIdx.x & 255u);\n"
+    "  int tm[8] = int[8](int((aIdx.x >> 8) & 255u), int((aIdx.x >> 16) & 255u), int(aIdx.x >> 24), int(aIdx.y & 255u),\n"
+    "                     int((aIdx.y >> 8) & 255u), int((aIdx.y >> 16) & 255u), int(aIdx.y >> 24), int(aIdx.z & 255u));\n"
+    "  vec4 P = vec4(aPos, 1.0);\n"
+    "  vec3 mv = vec3(dot(R(20 + pn), P), dot(R(21 + pn), P), dot(R(22 + pn), P));\n"
+    "  vec4 h0 = R(0), h1 = R(1), h2 = R(2), h3 = R(3);\n"
+    "  int nchan = int(h1.w), ntex = int(h2.w);\n"
+    "  vec3 nv = vec3(0.0, 0.0, 1.0);\n"
+    "  if (nchan > 0) {\n"
+    "    int na = pn * 3;\n"
+    "    for (int i = 0; i < 3; i++) nv[i] = NW(na + i * 3) * aNrm.x + NW(na + i * 3 + 1) * aNrm.y + NW(na + i * 3 + 2) * aNrm.z;\n"
+    "    float nl = sqrt(nv.x * nv.x + nv.y * nv.y + nv.z * nv.z); if (nl > 0.0) nv /= nl;\n"
+    "  }\n"
+    "  vec4 c;\n"
+    "  if (h1.z != 0.0) c = vec4(h0.x * mv.x + h0.y, h0.z * mv.y + h0.w, h1.x * mv.z + h1.y, 1.0);\n"
+    "  else c = vec4(h0.x * mv.x + h0.y * mv.z, h0.z * mv.y + h0.w * mv.z, h1.x * mv.z + h1.y, -mv.z);\n"
+    "  float wx = c.x * h2.x + h3.x * c.w, wy = c.y * h2.y + h3.y * c.w, wz = c.z * h2.z + h3.z * c.w;\n"
+    "  gl_Position = vec4(wx * (2.0 / 640.0) - c.w, c.w - wy * (2.0 / 528.0), wz * (2.0 / 16777215.0) - c.w, c.w);\n"
+    "  vec4 col[2]; col[0] = aC0; col[1] = aC1;\n"
+    "  for (int ch = 0; ch < 2; ch++) if (ch < nchan) col[ch] = light(ch, mv, nv, col[ch]);\n"
+    "  vC0 = floor(clamp(col[0], 0.0, 255.0)) / 255.0; vC1 = floor(clamp(col[1], 0.0, 255.0)) / 255.0;\n"
+    "  for (int t = 0; t < 8; t++) {\n"
+    "    vec3 res = vec3(0.0, 0.0, 1.0);\n"
+    "    if (t < ntex) {\n"
+    "      vec4 tg = R(12 + t); int type = int(tg.x); vec4 src = vec4(aT[t], 1.0);\n"
+    "      if (type == 0) {\n"
+    "        int ti = tm[t];\n"
+    "        res.x = dot(R(20 + ti), src); res.y = dot(R(21 + ti), src); res.z = tg.y != 0.0 ? dot(R(22 + ti), src) : 1.0;\n"
+    "      } else if (type == 2 || type == 3) res = vec3(col[type - 2].xy / 255.0, 1.0);\n"
+    "      else res = vec3(src.xy, 1.0);\n"
+    "      if (h3.w != 0.0) {\n"
+    "        if (tg.z != 0.0) { float l = sqrt(res.x * res.x + res.y * res.y + res.z * res.z); if (l > 0.0) res /= l; }\n"
+    "        int pr = 108 + int(tg.w); vec4 r4 = vec4(res, 1.0);\n"
+    "        res = vec3(dot(R(pr), r4), dot(R(pr + 1), r4), dot(R(pr + 2), r4));\n"
+    "      }\n"
+    "    }\n"
+    "    vT[t] = res;\n"
+    "  }\n"
+    "}\n";
+
+/* GPU vertex path (CHANGELOG 202): per batch the XF records (gvx_record) go to a texture buffer
+   read by VSG; the vertices (gvx_vertices) have their own layout and vertex array object */
+static GLuint gl_vao_g, gl_tbo_buf, gl_tbo_tex;
+static float *gvx_recs; static size_t gvx_nrec, gvx_caprec;       /* records of the pending batch */
+static int gvx_cur = -1; static uint32_t gvx_cur_gen, gvx_cur_bp59;
+static size_t gvx_max_rec = 64;                    /* records per batch (GL_MAX_TEXTURE_BUFFER_SIZE / GVX_REC, capped) */
+static int gvx_enabled_tex;
+uint64_t g_gvx_draws, g_cpu_draws;                 /* (draws per path: the perf report) */
+static int gl_gvx_on;                              /* the GPU vertex path (settings.ini gpu_vertex) */
 
 typedef struct { char *s; size_t n, cap; } sbuf;
 static void sb(sbuf *b, const char *fmt, ...) {
@@ -345,7 +445,7 @@ static void pc_worker(void *arg) {
     pc_job *j = arg;
     if (!plat_gl_worker_bind(j->ctx)) { rt_log("gl", "shader precompile: no GL context on the worker thread"); return; }
     uint64_t t0 = rt_now_ns(); int made = 0, skipped = 0;
-    GLuint vs = gl_compile(GL_VERTEX_SHADER, VS);
+    GLuint vs = gl_compile(GL_VERTEX_SHADER, gl_gvx_on ? VSG : VS);
     for (int i = 0; i < j->n; i++) {
         if (pcache_has(j->ph[i])) { skipped++; __atomic_add_fetch(&pc_done_n, 1, __ATOMIC_RELAXED); continue; }   /* (the game needed it first) */
         char *src = tev_fs_source(&j->keys[i]);
@@ -379,7 +479,7 @@ static void shader_precompile_start(void) {
             if (!fresh) continue;
             known++;
             char *src = tev_fs_source(&ks[i]);
-            uint64_t ph = fnv64(src, fnv64(VS, 0xCBF29CE484222325ull)); free(src);
+            uint64_t ph = fnv64(src, fnv64(gl_gvx_on ? VSG : VS, 0xCBF29CE484222325ull)); free(src);
             if (pcache_has(ph)) { cached++; continue; }
             j->keys[j->n] = ks[i]; j->ph[j->n] = ph; j->n++;
         }
@@ -393,12 +493,15 @@ static void shader_precompile_start(void) {
     plat_thread_start(pc_worker, j);
 }
 
-static glprog *gl_program(const tevkey *k) {
+#define gl_program(k) gl_program_v(k, 0)
+static glprog *gl_program_v(const tevkey *k, int gvx) {
     uint32_t h = 2166136261u; const uint8_t *p = (const uint8_t *)k;
     for (size_t i = 0; i < sizeof *k; i++) h = (h ^ p[i]) * 16777619u;
+    h ^= (uint32_t)gvx * 0x9E3779B9u;
+    const char *vsrc = gvx ? VSG : VS;
     for (int probe = 0; probe < NPROG; probe++) {
         glprog *g = &progs[(h + probe) % NPROG];
-        if (g->used && !memcmp(&g->key, k, sizeof *k)) return g;
+        if (g->used && g->gvx == gvx && !memcmp(&g->key, k, sizeof *k)) return g;
         if (!g->used) {
             if (nprogs >= NPROG - 1) return NULL;
             shaderkey_record(k);
@@ -408,13 +511,13 @@ static glprog *gl_program(const tevkey *k) {
 
             extern uint64_t g_compile_ns; uint64_t tc0 = rt_now_ns();
             if (!pcache_state) pcache_load();
-            uint64_t ph = fnv64(b.s, fnv64(VS, 0xCBF29CE484222325ull));
+            uint64_t ph = fnv64(b.s, fnv64(vsrc, 0xCBF29CE484222325ull));
             GLuint pr = pcache_state > 0 ? pcache_get(ph) : 0;
             extern uint32_t g_shader_new, g_shader_cached; int was_new = !pr;
             if (pr) g_shader_cached++; else g_shader_new++;
             if (!pr) {
-                static GLuint vs;
-                if (!vs) vs = gl_compile(GL_VERTEX_SHADER, VS);
+                static GLuint vss[2]; GLuint vs = vss[gvx];
+                if (!vs) vs = vss[gvx] = gl_compile(GL_VERTEX_SHADER, vsrc);
                 GLuint fs = gl_compile(GL_FRAGMENT_SHADER, b.s);
                 pr = glCreateProgram();
                 if (pcache_state > 0) p_glProgramParameteri(pr, 0x8257 /* GL_PROGRAM_BINARY_RETRIEVABLE_HINT */, 1);
@@ -423,19 +526,24 @@ static glprog *gl_program(const tevkey *k) {
                 if (!ok) { char log[2048]; glGetProgramInfoLog(pr, sizeof log, NULL, log); rt_log("gl", "link failed: %s", log); }
                 glDeleteShader(fs);
                 if (ok && pcache_state > 0) pcache_put(ph, pr);
+                if (!ok && gvx) {                      /* (this driver can't build VSG: the CPU vertex path from here on) */
+                    rt_log("gl", "GPU vertex path: the vertex shader didn't link on this driver - using the CPU path");
+                    gl_gvx_on = 0; glDeleteProgram(pr); free(b.s); return NULL;
+                }
             }
             {   uint64_t dt = rt_now_ns() - tc0; g_compile_ns += dt;
                 if (was_new || dt > 2000000) rt_log("gl", "TEV program %d: %s in %.1f ms (frame %llu)%s", nprogs + 1,
                                                     was_new ? "compiled" : "loaded from shadercache.bin", dt / 1e6, (unsigned long long)g_frames_presented,
                                                     was_new && pcache_state > 0 ? " - saved, no compile next time" : ""); }
             free(b.s);
-            g->key = *k; g->prog = pr; g->used = 1; nprogs++;
+            g->key = *k; g->prog = pr; g->used = 1; g->gvx = gvx; g->alt = NULL; nprogs++;
             glUseProgram(pr); gl_bound_prog = pr;
             g->u_reg = glGetUniformLocation(pr, "uReg"); g->u_konst = glGetUniformLocation(pr, "uKonst"); g->u_aref = glGetUniformLocation(pr, "uAref");
             g->u_indmtx = glGetUniformLocation(pr, "uIndMtx"); g->u_cscale = glGetUniformLocation(pr, "uCScale");
             g->u_mapdim = glGetUniformLocation(pr, "uMapDim"); g->u_inddim = glGetUniformLocation(pr, "uIndDim");
             for (int i = 0; i < nind; i++) { char nm[8]; snprintf(nm, sizeof nm, "uI%d", i); glUniform1i(glGetUniformLocation(pr, nm), 8 + i); }
             for (int s = 0; s < nst; s++) if (k->texen[s]) { char nm[8]; snprintf(nm, sizeof nm, "uT%d", s); glUniform1i(glGetUniformLocation(pr, nm), s); }
+            if (gvx) glUniform1i(glGetUniformLocation(pr, "uXF"), 15);      /* (the records' texture buffer: unit 15) */
             if (nprogs % 50 == 0) LOG("gl", "%d TEV programs", nprogs);
             return g;
         }
@@ -454,6 +562,7 @@ static glprog *gl_program(const tevkey *k) {
 typedef struct {
     glprog *pg;
     int ntex;
+    int gvx; glprog *pg_cpu;                    /* the GPU vertex path (pg its variant); pg_cpu: gl_build_state's */
     gluni u;
     GLuint tex[12], smp[12];       /* units 0-7: TEV stages, 8-11: indirect maps */
     int blend, eq; GLenum sf, df, sfa, dfa; int bconst, dstconst_en; int cmask; int zen, zfn, zupd; int cull; int sc[4];
@@ -573,6 +682,25 @@ static int gl_init(void) {
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     gl_filter = rt_setting("texture_filter", 1); if (gl_filter < 0 || gl_filter > 5) gl_filter = 1;
     gl_apply_filter();
+    {   /* GPU vertex path: settings.ini gpu_vertex (RT_GPU_VERTEX=0/1 overrides) */
+        const char *e = getenv("RT_GPU_VERTEX");
+        gl_gvx_on = e ? *e == '1' : rt_setting("gpu_vertex", 0) == 1;
+        GLint maxtb = 0; glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &maxtb);
+        if (gl_gvx_on && maxtb < GVX_REC * 4) { rt_log("gl", "GPU vertex path: texture buffers too small (%d) - off", maxtb); gl_gvx_on = 0; }
+        if (gl_gvx_on) {
+            gvx_max_rec = (size_t)maxtb / GVX_REC; if (gvx_max_rec > 256) gvx_max_rec = 256;
+            glGenBuffers(1, &gl_tbo_buf); glBindBuffer(GL_TEXTURE_BUFFER, gl_tbo_buf);
+            glBufferData(GL_TEXTURE_BUFFER, GVX_REC * 16, NULL, GL_STREAM_DRAW);
+            glGenTextures(1, &gl_tbo_tex); gl_unit(15); glBindTexture(GL_TEXTURE_BUFFER, gl_tbo_tex);
+            glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, gl_tbo_buf);
+            glGenVertexArrays(1, &gl_vao_g); glBindVertexArray(gl_vao_g);
+            glBindBuffer(GL_ARRAY_BUFFER, gl_vbo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gl_ibo);
+            glEnableVertexAttribArray(0); glEnableVertexAttribArray(1); glEnableVertexAttribArray(2);
+            glEnableVertexAttribArray(11); glEnableVertexAttribArray(12);
+            glBindVertexArray(gl_vao);
+            rt_log("gl", "GPU vertex path on (vertex transform, lighting and texgen in the vertex shader; %d records a batch)", (int)gvx_max_rec);
+        }
+    }
     shader_precompile_start();
     return 1;
 }
@@ -685,7 +813,7 @@ static int gl_build_state(glstate *st) {
     glprog *pg = gl_program(&k);
     g_perf_key_ns += rt_now_ns() - tk1;
     if (!pg) return 0;
-    st->pg = pg; st->ntex = ntex;
+    st->pg = pg; st->pg_cpu = pg; st->gvx = 0; st->ntex = ntex;
     gl_state_raster(st);
     gluni *u = &st->u;
     for (int i = 0; i < 4; i++) {
@@ -767,6 +895,28 @@ static void gl_flush(void) {
     glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, gl_ibo_off, ilen, bibuf);
     int ntex = st->ntex; GLsizei stride = (GLsizei)(24 + 12 * ntex);
     const char *base = (const char *)(uintptr_t)gl_vbo_off;
+    if (st->gvx) {
+        glBindBuffer(GL_TEXTURE_BUFFER, gl_tbo_buf);
+        glBufferData(GL_TEXTURE_BUFFER, (GLsizeiptr)(gvx_nrec * GVX_REC * 16), gvx_recs, GL_STREAM_DRAW);
+        gl_unit(15); glBindTexture(GL_TEXTURE_BUFFER, gl_tbo_tex);
+        glBindVertexArray(gl_vao_g);
+        stride = (GLsizei)(48 + 12 * ntex);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, base);
+        glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_FALSE, stride, base + 12);
+        glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_FALSE, stride, base + 16);
+        glVertexAttribPointer(11, 3, GL_FLOAT, GL_FALSE, stride, base + 20);
+        glVertexAttribIPointer(12, 4, GL_UNSIGNED_INT, stride, base + 32);
+        for (int tc = 0; tc < ntex; tc++) {
+            if (tc >= gvx_enabled_tex) glEnableVertexAttribArray(3 + tc);
+            glVertexAttribPointer(3 + tc, 3, GL_FLOAT, GL_FALSE, stride, base + 48 + 12 * tc);
+        }
+        if (gvx_enabled_tex > ntex) for (int tc = ntex; tc < gvx_enabled_tex; tc++) glDisableVertexAttribArray(3 + tc);
+        gvx_enabled_tex = ntex;
+        glDrawElements(GL_TRIANGLES, (GLsizei)bilen, GL_UNSIGNED_INT, (const void *)(uintptr_t)gl_ibo_off);
+        glBindVertexArray(gl_vao);
+        gvx_nrec = 0; gvx_cur = -1;
+        goto drawn;
+    }
     glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, stride, base);
     glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, base + 16);
     glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, base + 20);
@@ -777,6 +927,7 @@ static void gl_flush(void) {
     if (enabled_tex > ntex) for (int tc = ntex; tc < enabled_tex; tc++) glDisableVertexAttribArray(3 + tc);
     enabled_tex = ntex;
     glDrawElements(GL_TRIANGLES, (GLsizei)bilen, GL_UNSIGNED_INT, (const void *)(uintptr_t)gl_ibo_off);
+drawn:
     gl_vbo_off += (bvlen + 255) & ~(size_t)255;
     gl_ibo_off += (ilen + 255) & ~(size_t)255;
     bvlen = 0; bilen = 0; bvcount = 0;
@@ -797,6 +948,14 @@ static void gl_draw(int prim, int vat, uint32_t count, const uint8_t *data) {
         gl_cur_gen = g_gx_state_gen; cur_seq++;
     }
     if (!gl_cur_ok) return;
+    /* the GPU vertex path for this draw? (its program variant; anything it doesn't do: the CPU path) */
+    {   int g = gl_gvx_on && gvx_supported(vat);
+        glprog *pg = gl_cur.pg_cpu;
+        if (g) { if (!pg->alt) pg->alt = gl_program_v(&pg->key, 1); if (pg->alt) pg = pg->alt; else g = 0; }
+        gl_cur.gvx = g; gl_cur.pg = pg;
+        if (g) g_gvx_draws++; else g_cpu_draws++;
+    }
+    if (bpending && (gl_bst.gvx != gl_cur.gvx || gl_bst.pg != gl_cur.pg)) gl_flush();
     /* (unchanged since the batch began: no need to compare the whole state) */
     if (bpending && (dbg_nobatch || (cur_seq != bst_seq && memcmp(&gl_bst, &gl_cur, sizeof gl_cur)))) gl_flush();
     if (!bpending) gl_bst = gl_cur;
@@ -805,8 +964,17 @@ static void gl_draw(int prim, int vat, uint32_t count, const uint8_t *data) {
     size_t ntri = prim <= 0x08 ? (size_t)(count / 4) * 2 : prim == 0x10 ? count / 3 : count >= 3 ? count - 2 : 0;
     if (!ntri) return;
     int ntex = gl_cur.ntex;
-    size_t stride = 24 + 12 * (size_t)ntex;
+    size_t stride = gl_cur.gvx ? 48 + 12 * (size_t)ntex : 24 + 12 * (size_t)ntex;
     if (bvlen + count * stride > (4u << 20) || bilen + ntri * 3 > (1u << 20)) { gl_flush(); gl_bst = gl_cur; }
+    if (gl_cur.gvx) {                                   /* this XF state's record (one per change, per batch) */
+        extern uint32_t g_xf_gen;
+        if (gvx_cur < 0 || gvx_cur_gen != g_xf_gen || gvx_cur_bp59 != bp(0x59)) {
+            if (gvx_nrec >= gvx_max_rec) { gl_flush(); gl_bst = gl_cur; }
+            if (gvx_nrec >= gvx_caprec) { gvx_caprec = gvx_caprec ? gvx_caprec * 2 : 16; gvx_recs = realloc(gvx_recs, gvx_caprec * GVX_REC * 16); }
+            gvx_record(gvx_recs + gvx_nrec * GVX_REC * 4);
+            gvx_cur = (int)gvx_nrec++; gvx_cur_gen = g_xf_gen; gvx_cur_bp59 = bp(0x59);
+        }
+    }
     if (bvlen + count * stride > bvcap) { bvcap = (bvlen + count * stride) * 2; bvbuf = realloc(bvbuf, bvcap); }
     if (bilen + ntri * 3 > bicap) { bicap = (bilen + ntri * 3) * 2; bibuf = realloc(bibuf, bicap * 4); }
     uint32_t b0 = bvcount, *ix = bibuf + bilen;
@@ -821,6 +989,14 @@ static void gl_draw(int prim, int vat, uint32_t count, const uint8_t *data) {
     default:   for (uint32_t i = 1; i + 1 < count; i++) { *ix++ = b0; *ix++ = b0 + i; *ix++ = b0 + i + 1; } break;
     }
     bilen = (size_t)(ix - bibuf);
+    if (gl_cur.gvx) {
+        extern uint64_t g_perf_xform_ns; extern int g_time_this_draw, g_time_all_draws; uint64_t tg0 = g_time_this_draw ? rt_now_ns() : 0;
+        gvx_vertices(vat, count, data, bvbuf + bvlen, stride, (uint32_t)gvx_cur * GVX_REC, ntex);
+        if (g_time_this_draw) g_perf_xform_ns += (rt_now_ns() - tg0) * (g_time_all_draws ? 1 : 16);
+        bvlen += count * stride; bvcount += count;
+        bpending = 1;
+        return;
+    }
     /* vertices: CPU transform, then GX viewport -> GL clip space */
     static vtx *v; static uint32_t vcap;
     if (count > vcap) { vcap = count * 2; v = realloc(v, sizeof(vtx) * vcap); }
