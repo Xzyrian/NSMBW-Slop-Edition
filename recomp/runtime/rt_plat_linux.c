@@ -38,48 +38,6 @@ static void on_alarm(int sig) {
     rt_dump_trace();
     _exit(2);
 }
-/* ---- RT_WATCH=<guest address hex>,<length>: every write into those bytes is logged with the host
-   backtrace (tests: who writes there). The page is write-protected; a write into it is let through
-   (the page writable again) and the protection comes back at the next rt_watch_rearm (each frame
-   and from the remotes' update) - so writes elsewhere on the page don't hide the next watched one
-   for long. Resolve the addresses: addr2line -f -e nsmbw_linux <address - base>. */
-static uint32_t watch_lo, watch_len; static uintptr_t watch_page; static int watch_armed;
-static void on_segv(int sig);
-static void watch_sig(int sig, siginfo_t *si, void *uc_) {
-    uintptr_t a = (uintptr_t)si->si_addr;
-    if (!watch_page || a < watch_page || a >= watch_page + 4096) { on_segv(sig); return; }
-    uintptr_t lo = (uintptr_t)g_base + PPC_PHYS(watch_lo);
-    if (a >= lo && a < lo + watch_len) {
-        ucontext_t *uc = (ucontext_t *)uc_;
-        void *bt[16]; int n = backtrace(bt, 16);
-        char line[600]; int k = snprintf(line, sizeof line, "[watch] write to %08X (frame %d): rip %p |", watch_lo + (uint32_t)(a - lo), 0, (void *)uc->uc_mcontext.gregs[REG_RIP]);
-        for (int i = 2; i < n && k < (int)sizeof line - 24; i++) k += snprintf(line + k, sizeof line - k, " %p", bt[i]);
-        fprintf(stderr, "%s\n", line);
-    }
-    mprotect((void *)watch_page, 4096, PROT_READ | PROT_WRITE); watch_armed = 0;
-    ((ucontext_t *)uc_)->uc_mcontext.gregs[REG_EFL] |= 0x100;       /* (one instruction, then the page is protected again: watch_trap) */
-}
-static void watch_trap(int sig, siginfo_t *si, void *uc_) {
-    (void)sig; (void)si;
-    ((ucontext_t *)uc_)->uc_mcontext.gregs[REG_EFL] &= ~0x100;
-    if (watch_page) { mprotect((void *)watch_page, 4096, PROT_READ); watch_armed = 1; }
-}
-static void watch_init(void);
-void rt_watch_rearm(void) { static int tried; if (!tried && g_base) { tried = 1; watch_init(); return; } if (watch_page && !watch_armed) { if (mprotect((void *)watch_page, 4096, PROT_READ)) { static int told; if (!told++) perror("[watch] mprotect"); } watch_armed = 1; } }
-static void watch_init(void) {
-    const char *w = getenv("RT_WATCH"); if (!w) return;
-    unsigned lo = 0, len = 4; sscanf(w, "%x,%u", &lo, &len);
-    watch_lo = lo; watch_len = len;
-    watch_page = ((uintptr_t)g_base + PPC_PHYS(lo)) & ~(uintptr_t)4095;
-    if ((((uintptr_t)g_base + PPC_PHYS(lo + len - 1)) & ~(uintptr_t)4095) != watch_page) fprintf(stderr, "[watch] (only the first page is watched)\n");
-    struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = watch_sig; sa.sa_flags = SA_SIGINFO | SA_NODEFER;
-    sigaction(SIGSEGV, &sa, NULL);
-    sa.sa_sigaction = watch_trap; sigaction(SIGTRAP, &sa, NULL);
-    Dl_info di; extern int main(int, char **);
-    if (dladdr((void *)main, &di)) fprintf(stderr, "[watch] %08X, %u bytes; the program is at %p (subtract it for addr2line)\n", lo, len, di.dli_fbase);
-    rt_watch_rearm();
-    if (getenv("RT_WATCH_SELFTEST")) { volatile uint8_t *p = G(lo); uint8_t v = *p; *p = v; fprintf(stderr, "[watch] self-test write done (armed %d)\n", watch_armed); rt_watch_rearm(); }
-}
 static void on_segv(int sig) {
     fprintf(stderr, "\n*** host signal %d\n", sig);
     rt_dump_trace();

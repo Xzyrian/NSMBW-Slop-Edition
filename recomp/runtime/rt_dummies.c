@@ -28,7 +28,6 @@
  * Nothing from the tool for 3 s: its dummies leave. Not in an online game (its players are the
  * session's). Log lines [dummies]. */
 #include "rt.h"
-#include "mod_grow.h"
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -67,7 +66,7 @@ enum { K_RIGHT = 0x0004, K_LEFT = 0x0008, K_UP = 0x0002, K_DOWN = 0x0001, K_2 = 
 typedef struct {
     int on, slot, mode, idx;
     uint32_t out; uint64_t out_frame;           /* (in a level: what executeMain decided) */
-    float lastx; int stuck, jump_t, cool, back_t; uint32_t rng;
+    float lastx; int stuck, jump_t, cool, back_t, cs_tries; uint32_t rng;
     uint64_t cs_since;
 } dummy_t;
 static dummy_t D[MAXD];
@@ -135,14 +134,6 @@ static void open_port(void) {
 }
 /* every update (rt_remotes.c) */
 void dummies_poll(void) {
-#ifndef _WIN32
-    { void rt_watch_rearm(void); rt_watch_rearm(); }               /* (RT_WATCH, tests: rt_plat_linux.c) */
-#endif
-    static int trace_extra = -1; if (trace_extra < 0) trace_extra = getenv("RT_TRACE_EXTRA") != NULL;   /* (looked up once: every poll point) */
-    if (trace_extra) {                                                /* (players 9+: the character table, when it changes) */
-        static uint32_t last[33]; uint32_t cur[33]; for (int i = 0; i < 33; i++) cur[i] = R32(GROW_daPyMng_mPlayerType + 4 * (uint32_t)i);
-        if (memcmp(cur, last, sizeof cur)) { char b[260]; int k = 0; for (int i = 0; i < 33; i++) k += snprintf(b + k, sizeof b - k, " %u", cur[i]); rt_log("players", "types now (frame %llu):%s", (unsigned long long)g_frames_presented, b); memcpy(last, cur, sizeof cur); }
-    }
     /* (called at every poll point - tens of thousands of times a second: the socket is read at
        most every 2 ms, a system call each time otherwise; the tool sends every 0.5 s) */
     static uint64_t last_ns; uint64_t now_ns = rt_now_ns();
@@ -186,14 +177,13 @@ uint32_t dummies_buttons(int s) {
     /* the character select: 2 now and then (join, then choose) until its card has decided;
        every third try a step right first (its character taken) */
     if (gs_char_select_ready() && n >= 0) {
-        if (gs_player_decided(n) == 1) return 0;
-        if (!d->cs_since) d->cs_since = f;
-        uint64_t wait = 30 + 20 * (uint64_t)d->idx;                  /* (one after another) */
-        if (f - d->cs_since < wait) return 0;
-        uint64_t u = f - d->cs_since - wait, k = u / 45, t = u % 45;   /* (a try every 45 frames) */
-        if (t < 4) return K_2;                                          /* (2: join, then choose) */
-        if (k >= 1 && k % 2 == 1 && t >= 20 && t < 24) return K_RIGHT; /* (two tries without deciding: that one's taken - the next) */
-        return 0;
+        int dec = gs_player_decided(n);
+        if (dec == 1) return 0;
+        if (!d->cs_since || f - d->cs_since > 600) { d->cs_since = f; d->cs_tries = 0; }
+        uint64_t t = (f - d->cs_since) % 45;
+        if (t == 0 && f != d->cs_since) d->cs_tries++;
+        if (d->cs_tries % 3 == 2 && t >= 20 && t < 24) return K_RIGHT;
+        return t < 4 && f - d->cs_since > 30 + 20 * (uint64_t)d->idx ? K_2 : 0;   /* (one after another) */
     }
     d->cs_since = 0;
     if (d->mode == DM_MIRROR) {                                         /* (player 1's, later) */
@@ -217,9 +207,6 @@ static int solid(ppc_context *ctx, uint8_t *base, float wx, float wy) { return (
 static int standable(ppc_context *ctx, uint8_t *base, float wx, float wy) { return unit(ctx, base, wx, wy) != 0; }
 void dummies_player_exec(ppc_context *ctx, uint8_t *base, uint32_t pl) {
     int n = (int8_t)R8(pl + PL_PLR_NO);
-    if (getenv("RT_TRACE_EXTRA") && n >= 0 && n < 32) {             /* (players 9+: docs/MORE_PLAYERS.md) */
-        static uint64_t t[32]; if (g_frames_presented - t[n] >= 90) { t[n] = g_frames_presented;
-            rt_log("players", "player %d (actor %08X): identity %u, body %u, at %.1f,%.1f", n + 1, pl, R32(GROW_daPyMng_mPlayerType + 4 * (uint32_t)n), R32(pl + 0x14D4), RF(pl + PL_POS), RF(pl + PL_POS + 4)); } }
     if (n < 0 || n >= 8) return;
     float x = RF(pl + PL_POS), y = RF(pl + PL_POS + 4);                 /* (its feet; y up) */
     plpos[n].x = x; plpos[n].y = y; plpos[n].frame = g_frames_presented;

@@ -7,7 +7,6 @@
  * with I2_FN / BL; simple state methods are leaves. The complete 2,192-byte object remains in
  * big-endian guest memory. Field names describe only behavior established from the PowerPC code. */
 #include "gm_i2.h"
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE
 
 #define GD_STATE_MANAGER      936        /* dStateMgr_c */
@@ -338,7 +337,7 @@ static void dGameDisplay_RestDispSetup(GM_CTX, gptr self) {
     } while (1);
     NV_R(25, self + 1744); NV_R(24, self + 1968); NV_R(23, self + 2032); NV_R(22, 8);
     R(3) = 0; NV_R(21, 0x81850000u - 4000);
-    NV_R(18, GROW_daPyMng_mPlayerType - 4); NV_R(20, GROW_daPyMng_mPlayerEntry - 4); NV_R(19, sp + 12);
+    NV_R(18, 0x81860000u - 5828 - 4); NV_R(20, 0x81860000u - 6000 - 4); NV_R(19, sp + 12);
     for (;;) {
         uint32_t ea = R(20) + 4; R(5) = gm_u32(ea); NV_R(20, ea);
         R(4) = R(18); NV_R(18, R(18) + 4);

@@ -2,15 +2,14 @@
  * companion-player creation / models, ordering, walking speed and state queries
  * (track B, gm_i2.h). Objects and the module's ordering tables stay in guest memory. */
 #include "gm_i2.h"
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE
 
 #define WSP_PLAYER_MANAGER (0x80430000u - 24160)
 #define WSP_TYPE_TABLE     (0x81850000u - 25628)
 #define WSP_ORDER_TABLE    (0x81850000u - 5208)
-#define WSP_SCENE_TABLE    (GROW_daPyMng_mPlayerMode)
-#define WSP_STAR_TABLE0    (GROW_daPyMng_mPlayerType)
-#define WSP_STAR_TABLE1    (GROW_daPyMng_mCreateItem)
+#define WSP_SCENE_TABLE    (0x81860000u - 5796)
+#define WSP_STAR_TABLE0    (0x81860000u - 5828)
+#define WSP_STAR_TABLE1    (0x81860000u - 5764)
 
 #define LF(n, a) (ctx->f[n].d = ctx->ps1[n] = ldfs(base, (a)))
 
@@ -61,8 +60,8 @@ static void wsp_loadModel(GM_CTX, gptr self) {
         R(4) = R(3); R(3) = R(29); BL(0x818289B8u, __ct__11dPyMdlMng_cFQ211dPyMdlMng_c11ModelType_e_800D6CC0);
     }
     gm_set_u32(self + 460, R(3));
-    R(4) = R(31); R(5) = (i2_rotl(R(30), 2) & 0xFFFFFFFCu) + GROW_daPyMng_mPlayerMode;
-    R(5) = gm_u32(R(5)) & 0xFFu; R(6) = 1;
+    R(4) = R(31); R(5) = (i2_rotl(R(30), 2) & 0xFFFFFFFCu) + 0x81860000u;
+    R(5) = gm_u32(R(5) - 5796) & 0xFFu; R(6) = 1;
     BL(0x818289D8u, create__11dPyMdlMng_cFUcUcQ211dPyMdlMng_c11SceneType_e_800D6DF0);
     gm_set_u32(self + 656, 21); R(3) = 84; BL(0x818289E8u, __nwa__FUl_802B9250);
     gm_set_u32(self + 652, R(3)); NV_R(29, 0); NV_R(30, 0);

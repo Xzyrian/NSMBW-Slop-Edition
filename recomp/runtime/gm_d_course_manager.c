@@ -2,11 +2,10 @@
  * continue handling, key dispatch, save / pairing states and power-up queries.
  * Objects and state machines remain in big-endian guest memory. */
 #include "gm_i2.h"
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE
 
-#define CSM_ACTIVE       (GROW_daPyMng_mPlayerType)
-#define CSM_REST_VALUES  (GROW_daPyMng_mRest)
+#define CSM_ACTIVE       (0x81860000u - 5828)
+#define CSM_REST_VALUES  (0x81850000u + 7564)
 #define CSM_STATE_BASE   (0x809A0000u + 9096)
 #define CSM_STATE_END    (0x809A0000u + 9320)
 #define CSM_SOUND_MANAGER (0x80430000u - 23416)

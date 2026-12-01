@@ -1,6 +1,5 @@
 /* smb3_game.c - native code inside the recompiled SMB3 (hooks, port/hooks.txt). No runtime
  * dependencies: the headless test links it too. */
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 #include "nes_gen.h"
 #include "smb3_syms.h"
 #include "smb3_save.h"

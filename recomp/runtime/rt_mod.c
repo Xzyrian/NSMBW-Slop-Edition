@@ -14,7 +14,6 @@
  * set; here they come from settings.ini. */
 #include "rt.h"
 #include "recomp_mod.h"
-#include "mod_grow.h"                     /* (the module tables grown past 8 players: tools/link_mod.py, docs/MORE_PLAYERS.md) */
 RT_STATE_FILE                                   /* (this file's variables are part of a save state: rt_state.c) */
 
 int g_mod_on;                             /* switches the game's code to the patched version */
@@ -166,8 +165,6 @@ void mod_load(void) {
     if (!img || n != MOD_IMAGE_SIZE) rt_fatal("%s is missing or doesn't match this build", p);
     memcpy(G(MOD_LOAD), img, n); free(img);
     memset(G(MOD_BSS), 0, MOD_BSS_SIZE);
-    memset(G(GROW_BUF), 0, GROW_END - GROW_BUF);                /* (the tables grown to MAX_PLAYERS entries, and their first values) */
-    for (unsigned i = 0; mod_grow_init[i].n; i++) memcpy(G(mod_grow_init[i].addr), mod_grow_init[i].b, mod_grow_init[i].n);
     FILE *f = fopen(mod_arc_path(), "rb");
     if (!f) rt_fatal("%s is missing (the 8-player mod's assets)", mod_arc_path());
     fclose(f);
@@ -200,7 +197,7 @@ static void mod_start(ppc_context *ctx, uint8_t *base) {
     if (!arc || n < 0x20) rt_fatal("cannot read %s", mod_arc_path());
     uint32_t file_start = ((uint32_t)arc[12] << 24 | arc[13] << 16 | arc[14] << 8 | arc[15]);
     uint32_t hsize = (file_start + 31) & ~31u;
-    if (MOD_SCRATCH + 0x100 + hsize > GROW_BUF || hsize > n) rt_fatal(MOD_ARC_NAME " header too large (%u)", hsize);
+    if (hsize > 0x10000 - 0x100 || hsize > n) rt_fatal(MOD_ARC_NAME " header too large (%u)", hsize);
     memcpy(G(hdr), arc, hsize); free(arc);
     if (!gcall(ctx, base, A_ARCInitHandle, hdr, handle)) rt_fatal("ARCInitHandle failed for " MOD_ARC_NAME);
     rt_log("mod", MOD_ARC_NAME ": entry %d, header %u bytes", entry, hsize);

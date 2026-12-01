@@ -17,7 +17,6 @@
  * Which functions are on (reached by the A/B inputs) and how they were verified: see the list
  * before the entry points at the end. */
 #include "gm_i2.h"
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE                                   /* (game code: its variables are part of a save state) */
 
 /* ---- daPlBase_c / dAcPy_c fields (checked against the recompiled code) */
@@ -82,13 +81,13 @@ RT_STATE_FILE                                   /* (game code: its variables are
 #define VT_SET_DAMAGE2      1104
 /* the module's data and the game's globals */
 #define PY_ACT_INFO         0x8185E888u
-#define PY_ENTRY            GROW_daPyMng_mPlayerEntry /* s32 daPyMng_c::mPlayerEntry[8] */
-#define PY_TYPE             GROW_daPyMng_mPlayerType /* daPyMng_c::mPlayerType[8] */
-#define PY_MODE             GROW_daPyMng_mPlayerMode /* daPyMng_c::mPlayerMode[8] */
-#define PY_CREATE_ITEM      GROW_daPyMng_mCreateItem /* daPyMng_c::mCreateItem[8] */
-#define PY_STAR_TIME        GROW_daPyMng_m_star_time /* s16 [8]: the star time carried over (gm_py_mng.c calls it m_star_count) */
-#define PY_STAR_COUNT       GROW_daPyMng_m_star_count /* s16 [8]: the star count carried over (gm_py_mng.c: m_star_time) */
-#define PY_REST             GROW_daPyMng_mRest /* s32 mRest[8] */
+#define PY_ENTRY            0x8185E890u /* s32 daPyMng_c::mPlayerEntry[8] */
+#define PY_TYPE             0x8185E93Cu /* daPyMng_c::mPlayerType[8] */
+#define PY_MODE             0x8185E95Cu /* daPyMng_c::mPlayerMode[8] */
+#define PY_CREATE_ITEM      0x8185E97Cu /* daPyMng_c::mCreateItem[8] */
+#define PY_STAR_TIME        0x8185EAD0u /* s16 [8]: the star time carried over (gm_py_mng.c calls it m_star_count) */
+#define PY_STAR_COUNT       0x8185EAE0u /* s16 [8]: the star count carried over (gm_py_mng.c: m_star_time) */
+#define PY_REST             0x81851D8Cu /* s32 mRest[8] */
 #define PY_HIO_TABLE        0x81851D5Cu /* dPyStatic_HIO_c * per character */
 #define GAME_RULE           0x8185FE04u /* dGameRule_s::current: +4 stop allowed, +8 death messages, +9 liftable tiles */
 #define STACK_GUARD         0x8185FED4u
@@ -1029,7 +1028,7 @@ static void py_setSceneChangeInfo(GM_CTX, gptr self) {
     R(3) = (uint32_t)(int8_t)gm_u8(self + PL_PLR_NO); R(5) = 0x81860000u;   /* (RESTORE_INFO) */
     R(3) <<= 2; R(3) = gm_u32(PY_TYPE + R(3)); R(4) = PY_MODE;
     R(3) <<= 2; NV_R(27, gm_u32(R(4) + R(3)));
-    R(4) = GROW_daPyMng_mCreateItem; NV_R(28, gm_u32(R(4) + R(3)));
+    R(4) = R(5) - 5764; NV_R(28, gm_u32(R(4) + R(3)));
     goto store;
 carry_over:
     R(3) = self;
@@ -1118,15 +1117,15 @@ static void py_create(GM_CTX, gptr self) {
                 R(12) = gm_u32(R(12) + 984); ctx->ctr = R(12);
                 ctx->lr = 0x8182EA14u; ppc_call_indirect(ctx, base, ctx->ctr);
             } else {
-                R(3) = (R(5) << 1) + GROW_daPyMng_m_star_time;          /* (the star time carried over) */
-                R(5) = (uint32_t)(int16_t)gm_u16(R(3));
+                R(3) = (R(5) << 1) + 0x81860000u;                        /* (the star time carried over) */
+                R(5) = (uint32_t)(int16_t)gm_u16(R(3) - 5424);
                 if (CMPS(R(5), 0) != 0) {
                     R(12) = gm_u32(self + PL_VTABLE); R(3) = self; R(4) = 2;
                     R(12) = gm_u32(R(12) + 984); ctx->ctr = R(12);
                     ctx->lr = 0x8182EA44u; ppc_call_indirect(ctx, base, ctx->ctr);
                 }
-                R(0) = gm_u8(self + PL_PLR_NO); R(3) = (R(0) << 1) + GROW_daPyMng_m_star_count;
-                R(0) = (uint32_t)(int16_t)gm_u16(R(3));
+                R(0) = gm_u8(self + PL_PLR_NO); R(3) = (R(0) << 1) + 0x81860000u;
+                R(0) = (uint32_t)(int16_t)gm_u16(R(3) - 5408);
                 gm_set_u8(self + PL_STAR_COUNT, (uint8_t)R(0));
             }
         }

@@ -1,12 +1,11 @@
 /* gm_d_multi_course.c - dMultiCourseSelect_c: extra eight-player layout panes,
  * player positions, favorite-course display setup and rank-star finalization. */
 #include "gm_i2.h"
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE
 
 #define MCS_FRAME      (0x81860000u - 300)
 #define MCS_RES        0x81850000u
-#define MCS_ACTIVE     (GROW_daPyMng_mPlayerType)
+#define MCS_ACTIVE     (0x81860000u - 5828)
 #define MCS_INFO       (0x80430000u - 24708)
 #define MCS_GAME_FLAG  (0x80430000u - 24704)
 #define MCS_SAVE       (0x80430000u - 24512)

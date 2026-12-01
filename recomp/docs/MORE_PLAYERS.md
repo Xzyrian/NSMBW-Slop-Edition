@@ -3,8 +3,8 @@
 Goal (user, 2026-11-30): raise the player cap above 8 for online play (and dummies); local play
 stays at 8 (4 Wii Remotes + 4 GameCube controllers / keyboard).
 
-Target: `MAX_PLAYERS = 32` (user, 2026-11-30), one constant (tools/link_mod.py, out/mod_grow.h).
-Local controllers fill slots 1-8 as now; slots 9-32 are online players or dummies only.
+Target: `MAX_PLAYERS = 16`, one constant, so it can change later. Local controllers fill slots
+1-8 as now; slots 9-16 are online players or dummies only.
 
 ## Why the cap is the game's, not the network's
 
@@ -58,7 +58,7 @@ What has to grow, by kind:
 4. **Character-indexed data.** The game also keys players by *character*: the start info
    keeps lives, coins, power-up and "entered" per character type, and the player manager maps
    character to player. With 8 characters, 8 players is also the most the game can tell
-   apart. So players 9-32 need character identities 8-31 of their own: duplicates of the 8
+   apart. So players 9-16 need character identities 8-15 of their own: duplicates of the 8
    bodies (Mario 2, Luigi 2, ...) drawn with a hue shift (our renderer, per player). This is
    the "hue-shifted duplicates" idea, and it is required, not just cosmetic.
 
@@ -69,25 +69,17 @@ What has to grow, by kind:
    protocol fields), rt_chars (8 bodies), rt_gamesetup, rt_dummies (7 dummies), the decompiled
    classes with `< 8` loops.
 
-## Progress
-
-- **Stage 1 done (CHANGELOG 193):** the daPyMng_c tables are 32 long (link time), players 9-32
-  are created, run and are drawn (RT_TEST_EXTRA_PLAYERS=n). Up to 8 players: unchanged.
-- **Stage 2 done (CHANGELOG 194):** identities 9-32 for players 9-32 (8 skipped: it's the game's
-  "nobody"), body t & 7, hue-shifted copies of the body's model file (rt_huedup.c). Tables are 33
-  long. The actor's own type is the body; players 17-32 are constructed through a slot swap.
-
 ## Plan (stages; each is its own commits and CHANGELOG entries)
 
-1. **Feasibility spike**: move the `daPyMng_c` / start-info tables to 32-entry space at link
+1. **Feasibility spike**: move the `daPyMng_c` / start-info tables to 16-entry space at link
    time, raise the player-manager's loops, and get a 9th player actor into a level (test hook,
    no menus). This is the riskiest step and shows whether the rest is practical.
-2. **Identities**: characters 9-32 as hue-shifted duplicates (done: identity in the tables, body in the actor, copied model files).
-3. **Level play for 9-32**: the remaining global tables, the game key / controller channels for
-   slots 9-32, camera and scroll with 32, the HUD, then the actor classes in kind 3 by how
+2. **Identities**: characters 8-15 as hue-shifted duplicates (chars table, models, renderer tint).
+3. **Level play for 9-16**: the remaining global tables, the game key / controller channels for
+   slots 9-16, camera and scroll with 16, the HUD, then the actor classes in kind 3 by how
    often they appear (goal pole first).
-4. **Online and dummies**: rt_net to 32 slots (protocol version bump), rt_remotes (slots 9-32:
-   online / dummy only; local stays at 8), dummies up to 31.
+4. **Online and dummies**: rt_net to 16 slots (protocol version bump), rt_remotes (slots 9-16:
+   online / dummy only; local stays at 8), dummies up to 15.
 5. **Menus**: the online character select and lobby with more than 8 players, the world map.
 
 Unknowns: places that assume 8 without naming it (found by testing with 9+ players). Each

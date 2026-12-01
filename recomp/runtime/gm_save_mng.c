@@ -5,7 +5,6 @@
  * dSaveMng_c holds the whole save file in memory: the header, the three slots, and a "temp" copy
  * of each slot for the quick save (a mid-world save that is used once). */
 #include "gm_i2.h"
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE                                   /* (game code: its variables are part of a save state) */
 
 #define SAVEMNG_HEADER          0x0020  /* dMj2dHeader_c (gm_mj2d_header.c) */
@@ -46,11 +45,11 @@ void dSaveMng_loadQuickSaveData(GM_CTX, gptr self, int32_t slot) {
 #define SAVEMNG_CURRENT_WORLD   (0x80430000u - 25408)
 #define SAVEMNG_INFO_INSTANCE   (0x80430000u - 24708)
 #define SAVEMNG_STACK_GUARD     (0x81860000u - 300)
-#define SAVEMNG_PLAYER_TYPE     (GROW_daPyMng_mPlayerType)
-#define SAVEMNG_PLAYER_MODE     (GROW_daPyMng_mPlayerMode)
-#define SAVEMNG_CREATE_ITEM     (GROW_daPyMng_mCreateItem)
-#define SAVEMNG_PLAYER_ORDER    (GROW_daPyMng_mCoin)
-#define SAVEMNG_REST            (GROW_daPyMng_mRest)
+#define SAVEMNG_PLAYER_TYPE     (0x81860000u - 5828)
+#define SAVEMNG_PLAYER_MODE     (0x81860000u - 5796)
+#define SAVEMNG_CREATE_ITEM     (0x81860000u - 5764)
+#define SAVEMNG_PLAYER_ORDER    (0x81860000u - 5732)
+#define SAVEMNG_REST            (0x81850000u + 7564)
 #define SAVEMNG_SERIALIZED_SIZE 16288
 #define SAVEMNG_HEADER_SIZE     1696
 

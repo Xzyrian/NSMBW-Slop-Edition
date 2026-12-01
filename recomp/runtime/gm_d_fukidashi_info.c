@@ -2,7 +2,6 @@
  * Track B (gm_i2.h, docs/DECOMP.md), instance 2. The complete 572-byte child and its
  * layout objects remain in big-endian guest memory. */
 #include "gm_i2.h"
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 #include "rt_powerup.h"
 RT_STATE_FILE
 
@@ -66,7 +65,7 @@ static void fi_colorGroup(GM_CTX, gptr frame, int counter, uint32_t ra0, uint32_
 
 static void fi_colorSet(GM_CTX, gptr self) {
     I2_FN(0x8180A480u);
-    R(5) = 0x80430000u; R(4) = GROW_daPyMng_mPlayerType; NV_R(30, self);
+    R(5) = 0x80430000u; R(4) = 0x81860000u - 5828; NV_R(30, self);
     R(3) = gm_u32(0x81860000u - 300); gm_set_u32(gm_frame_sp + 24, R(3));
     R(3) = gm_u32(self + 540); R(5) = gm_u8(R(5) - 24606);
     R(3) = i2_rotl(R(3), 2) & 0xFFFFFFFCu; R(4) = gm_u32(R(4) + R(3));

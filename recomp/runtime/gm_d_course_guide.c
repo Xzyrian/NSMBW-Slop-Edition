@@ -2,17 +2,16 @@
  * remaining-life numbers and alpha (track B, gm_i2.h).
  * Layout objects and panes remain in big-endian guest memory. */
 #include "gm_i2.h"
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE
 
 #define CSG_VT          (0x81850000u + 7228)
 #define CSG_GLOBAL      (0x80430000u - 25604)
-#define CSG_ACTIVE      (GROW_daPyMng_mPlayerType)
+#define CSG_ACTIVE      (0x81860000u - 5828)
 #define CSG_FRAME       (0x81860000u - 300)
 #define CSG_PANE_NAMES  (0x81850000u + 7240)
 #define CSG_PIC_NAMES   (0x81850000u + 7256)
 #define CSG_TEXT_NAMES  (0x81850000u + 7272)
-#define CSG_REST_VALUES (GROW_daPyMng_mRest)
+#define CSG_REST_VALUES (0x81850000u + 7564)
 
 static void csg_playerIconDisp(GM_CTX, gptr self);
 

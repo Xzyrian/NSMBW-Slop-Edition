@@ -1,14 +1,13 @@
 /* gm_d_stock_item.c - dStockItem_c: stock-item layout, player / item positioning,
  * item-use effects, selection checks and window states (track B, gm_i2.h). */
 #include "gm_i2.h"
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE
 
 #define STOCK_FRAME         (0x81860000u - 300)
 #define STOCK_RES           (0x81850000u - 6908)
-#define STOCK_ACTIVE        (GROW_daPyMng_mPlayerType)
-#define STOCK_CREATE_ITEM   (GROW_daPyMng_mCreateItem)
-#define STOCK_PLAYER_MODE   (GROW_daPyMng_mPlayerMode)
+#define STOCK_ACTIVE        (0x81860000u - 5828)
+#define STOCK_CREATE_ITEM   (0x81860000u - 5764)
+#define STOCK_PLAYER_MODE   (0x81860000u - 5796)
 #define STOCK_INFO          (0x80430000u - 24708)
 #define STOCK_SOUND_MANAGER (0x80430000u - 23416)
 #define STOCK_SOUND_GLOBAL  (0x80430000u - 23384)

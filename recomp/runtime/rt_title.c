@@ -5,7 +5,6 @@
  * Version.json into the layout's E3 version text; the 8-player code is part of this port now,
  * so that text stays hidden, as in the original game. */
 #include "rt.h"
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE                                   /* (this file's variables are part of a save state: rt_state.c) */
 
 #define A_CREATE_LAYOUT     0x80781D40u   /* dEventOpeningTitle_c::createLayout() */
@@ -71,7 +70,7 @@ void hle_mod_fn_2_14BD0(ppc_context *ctx, uint8_t *base) {
    title has everyone in Super Mushroom form, so after the module's setup they are put back to
    that. (The rest of the function - credits, pipe randomizer - is the module's, unchanged.) */
 #define G_START_DEMO_TYPE   0x80315B98u   /* dInfo_c::m_startGameInfo.demoType (2: title) */
-#define MOD_PY_MODE         GROW_daPyMng_mPlayerMode   /* daPyMng_c::mPlayerMode[8] (by player type) */
+#define MOD_PY_MODE         0x8185E95Cu   /* daPyMng_c::mPlayerMode[8] (by player type) */
 #define PLAYER_MODE_MUSHROOM 1
 void hle_mod_fn_2_1B2680(ppc_context *ctx, uint8_t *base) {
     int title = R32(G_START_DEMO_TYPE) == 2;

@@ -156,7 +156,6 @@ void hle_fn_800D32F0(ppc_context *ctx, uint8_t *base) {
     } else if ((id == MT_TOAD_BLUE || id == MT_TOAD_YELLOW || id == MT_TOAD_BLACK) && brres(ctx, base, F_TOAD)) {
         W32(mdl + PM_RES_MODEL, files[F_TOAD].addr);
     }
-    { void huedup_model(ppc_context *ctx, uint8_t *base, uint32_t mdl); huedup_model(ctx, base, mdl); }   /* (characters 9-32: the body's file, hue-shifted - rt_huedup.c) */
 }
 
 /* dKinopioMdl_c::setColorType: the mod's texture frames are the blue Toad's (Daisy) and the

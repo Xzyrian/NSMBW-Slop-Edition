@@ -2,7 +2,6 @@
  * route gating, guide input and game-start state (track B, gm_i2.h).
  * Player objects and all tables remain in big-endian guest memory. */
 #include "gm_i2.h"
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE
 
 #define WP_MANAGER       (0x80430000u - 24160)
@@ -12,10 +11,10 @@ RT_STATE_FILE
 #define WP_SOUND         (0x80430000u - 23448)
 #define WP_LAYOUT        (0x809A0000u + 9112)
 #define WP_MODE          (0x81860000u - 4864)
-#define WP_ENTRY_TABLE   (GROW_daPyMng_mPlayerEntry)
-#define WP_ACTIVE_TABLE  (GROW_daPyMng_mPlayerType)
-#define WP_SCENE_TABLE   (GROW_daPyMng_mPlayerMode)
-#define WP_STAR_TABLE    (GROW_daPyMng_mCreateItem)
+#define WP_ENTRY_TABLE   (0x81860000u - 6000)
+#define WP_ACTIVE_TABLE  (0x81860000u - 5828)
+#define WP_SCENE_TABLE   (0x81860000u - 5796)
+#define WP_STAR_TABLE    (0x81860000u - 5764)
 #define WP_MODEL_TABLE   (0x81860000u - 1768)
 #define WP_TYPE_TABLE    (0x81850000u - 25628)
 #define WP_ALL_OPEN      (0x81860000u - 508 + 1)

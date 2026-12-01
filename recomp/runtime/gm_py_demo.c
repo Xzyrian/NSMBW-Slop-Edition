@@ -10,7 +10,6 @@
  * 1-1 clear; the control and toride methods by directed live-player tests (strict comparison for
  * read-only methods, isolated native/PowerPC A/B for world-changing methods). */
 #include "gm_i2.h"
-#include "mod_grow.h"                           /* (the module tables grown to MAX_PLAYERS: docs/MORE_PLAYERS.md) */
 RT_STATE_FILE                                   /* (game code: its variables are part of a save state) */
 
 /* ---- daPyDemoMng_c (the module's layout) */
@@ -24,10 +23,10 @@ RT_STATE_FILE                                   /* (game code: its variables are
 #define DM_SPLIT(i, ext)    ((i) < 4 ? (i) : (i) + (ext))   /* (a list index -> its word) */
 
 #define PY_ACT_INFO         0x8185E888u
-#define PY_ENTRY            GROW_daPyMng_mPlayerEntry
-#define PY_TYPE             GROW_daPyMng_mPlayerType
-#define PY_CREATE_ITEM      GROW_daPyMng_mCreateItem
-#define PY_COURSE_IN_LIST   GROW_daPyMng_mCourseInList  /* daPyMng_c::mCourseInList[8] */
+#define PY_ENTRY            0x8185E890u
+#define PY_TYPE             0x8185E93Cu
+#define PY_CREATE_ITEM      0x8185E97Cu
+#define PY_COURSE_IN_LIST   0x8185E8F4u  /* daPyMng_c::mCourseInList[8] */
 #define STACK_GUARD         0x8185FED4u
 #define PY_NUM_             0x80429CA0u  /* daPyMng_c::mNum */
 #define SND_SCENE_MGR_I     0x8042A4A8u  /* SndSceneMgr::sInstance (r13 - 20952) */
