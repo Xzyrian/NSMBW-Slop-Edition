@@ -813,6 +813,14 @@ static void perf_report(void) {
 float g_ft_hist[256]; float g_ft_game_hist[256]; uint32_t g_ft_pos;
 uint64_t g_perf_swap_ns, g_perf_pump_ns;              /* (Windows: SwapBuffers / window messages, inside "present") */
 uint32_t g_shader_new, g_shader_cached;               /* (TEV programs compiled / loaded from shadercache.bin) */
+/* a fixed piece of CPU work, timed (the 10 s frame-time summary): the same number on the same CPU
+   unless it's throttled (battery saver, power plan, heat) - the game thread's speed follows it */
+static double cpu_probe_ms(void) {
+    uint64_t t = rt_now_ns(); volatile uint32_t sink; uint32_t h = 2166136261u; double f = 1.0;
+    for (int i = 0; i < 250000; i++) { h = (h ^ (uint32_t)i) * 16777619u; f = f * 1.0000001 + (double)(h & 7); }
+    sink = h ^ (uint32_t)f; (void)sink;
+    return (rt_now_ns() - t) / 1e6;
+}
 static void frametime_tick(void) {
     extern uint64_t g_disc_ns, g_idle_sleep_ns;
     static int init, thr_us, unlimited; static uint64_t last, d0, c0, k0, dc0, cp0, pr0, ax0, sl0; static int logged;
@@ -852,9 +860,10 @@ static void frametime_tick(void) {
         if (now - win_t0 >= 10000000000ull && win_n) {
             float sorted[1024]; int n = win_k; memcpy(sorted, win_ms, sizeof(float) * (size_t)n);
             for (int i = 1; i < n; i++) { float v = sorted[i]; int j = i - 1; while (j >= 0 && sorted[j] > v) { sorted[j + 1] = sorted[j]; j--; } sorted[j + 1] = v; }
-            if (n) rt_log("frametime", "%llu frames in %.1f s: avg %.2f ms, p99 %.2f ms, worst %.2f ms, %llu over 17 ms, %llu over 33 ms",
+            static double probe_first; double probe = cpu_probe_ms(); if (!probe_first) probe_first = probe;
+            if (n) rt_log("frametime", "%llu frames in %.1f s: avg %.2f ms, p99 %.2f ms, worst %.2f ms, %llu over 17 ms, %llu over 33 ms | CPU check %.2f ms (first %.2f)",
                           (unsigned long long)win_n, (now - win_t0) / 1e9, (now - win_t0) / 1e6 / (double)win_n, sorted[n * 99 / 100 < n ? n * 99 / 100 : n - 1], sorted[n - 1],
-                          (unsigned long long)win_over16, (unsigned long long)win_over33);
+                          (unsigned long long)win_over16, (unsigned long long)win_over33, probe, probe_first);
             win_t0 = now; win_n = win_over16 = win_over33 = 0; win_k = 0;
         }
     }

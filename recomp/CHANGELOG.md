@@ -6,6 +6,34 @@ without re-deriving it.
 
 ---
 
+## 2026-12-01 (201) - Claude (cloud, branch perf/cloud-optimization): shaders compiled up front; CPU check in the log (#71)
+
+User: compile the shaders up front (the slow PC: Ryzen 7 PRO 5850U, its Radeon iGPU's driver took
+up to a second per new shader).
+- **game/shaderkeys.bin**: every TEV configuration the GL renderer makes a program for is appended
+  (the key, 296 bytes; "NSKEYS01" + the key size; another size = started over).
+- **Precompile** (rt_gxgl.inc shader_precompile_start, at the end of gl_init): the keys of
+  shaderkeys.bin and of a shipped **shaderkeys_base.bin** whose programs aren't in
+  shadercache.bin are compiled on a background thread (low priority) with its own GL context
+  (plat_gl_worker_create / plat_gl_worker_bind: Windows a hidden window made on the main thread
+  with the game's pixel format, Linux a second EGL context; nothing shared). Each program goes into
+  shadercache.bin as a binary; when the game first needs it, it's loaded from there instead of
+  compiled while the frame waits. The game compiling one itself meanwhile is fine (pcache_put
+  keeps the first; pcache / the file under a lock now). The fragment shader source comes from
+  tev_fs_source (split out of gl_program; depends on the key only). Needs the binary cache
+  (GL_ARB_get_program_binary); RT_NOPRECOMPILE=1: off. Log: how many are known / shipped / cached /
+  to compile, and when the thread is done.
+- **recomp/shaderkeys_base.bin**: 178 configurations from cloud runs (1-1, 4-1, 2-3, 6-4, 8-1,
+  title demos, world map; build.py deploys it to game/). Grows from the users' shaderkeys.bin.
+- Cloud check: shadercache.bin deleted, only the shipped list: 178 known, 121 compiled in the
+  background (57 were the same shader as another key), the game compiled none on the spot.
+- **CPU check**: the 10 s `[frametime]` lines end with "CPU check X ms (first Y)": a fixed piece of
+  work (~0.6 ms on the cloud's Xeon), timed. If it grows, the CPU is being slowed down (battery
+  saver, power plan, heat). The 5850U should be faster than the cloud's core, not 4-6x slower as
+  its log showed - this tells which.
+
+---
+
 ## 2026-12-01 (200) - Claude (cloud, branch perf/cloud-optimization): a slow PC's log; CPU in the log; cheaper vertex setup
 
 The user's second log (#71): another PC, AMD Radeon integrated graphics (driver 23.19), render

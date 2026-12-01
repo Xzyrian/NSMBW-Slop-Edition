@@ -154,7 +154,8 @@ def deploy(exe):
         write_over(exe, alt)
         say('    game\\nsmbw.exe is in use (game running?) - wrote game\\nsmbw_new.exe instead; close the game and rename it')
     for src, dst in [('orig/main.dol', 'orig/main.dol'), ('linked/d_project.bin', 'orig/d_project.bin'),
-                     ('mod/nsmbw-8p.arc', 'mod/nsmbw-8p.arc')]:
+                     ('mod/nsmbw-8p.arc', 'mod/nsmbw-8p.arc'),
+                     ('shaderkeys_base.bin', 'shaderkeys_base.bin')]:   # (shipped TEV configurations: compiled at start-up, rt_gxgl.inc)
         s, d = os.path.join(ROOT, src), os.path.join(GAME, dst)
         if os.path.exists(s) and not same(s, d): write_over(s, d)
     # character models / portraits from the mods in game\mod (zips): extracted when a zip is newer
