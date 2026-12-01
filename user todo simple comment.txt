@@ -1,0 +1,6 @@
+add yes or no option to update screen
+automate the version numbering in build_windows.bat so it doesn't have to be typed manually
+fix fading on opening screens in 16:9
+remove 4:3 mode
+add volume control to settings
+fix progression on "hold wii remote sideways" screen (currently two "2" presses are required, but only the first makes a sound, maybe the second should make the sound or both? tbd)

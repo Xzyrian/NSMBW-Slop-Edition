@@ -6,6 +6,34 @@ without re-deriving it.
 
 ---
 
+## 2026-12-01 - Claude: menus - no "Game" entry, no Game Select (`rt_menu.c`, `rt_gamesetup.c`)
+
+- **User:** remove the title list's "Game" option (there is no SMB3 port) and the "Select a
+  Game" screen. The path is now: press 2 -> Singleplayer / Multiplayer -> File Select ->
+  character select -> game (Multiplayer still has Who's playing? and Local / Online first).
+- **rt_menu.c.** The list is Singleplayer / Multiplayer / Options. `T_SMB3`, `NEXT_SMB3`,
+  `L_GAME`, the list's third layer, `RT_MENU_SMB3` and the SMB3 placeholder panel are gone.
+- **rt_gamesetup.c.** `PH_GAME` is gone: a setup scene starts at File Select (the game's own
+  cursor: the last file played). 1 on File Select goes back to the title
+  (`dScRestartCrsin_c::startTitle`, what Game Select's 1 did). The singleplayer file select
+  keeps its layout (no versus buttons, cards 54 lower), the multiplayer one is the game's. The
+  game portraits (PNG -> CMPR, card widths, select-cursor fix-up) are gone; the picture region
+  0x81870000-0x81900000 stays for the boot's keyboard picture (`gs_ui_mem_borrow` now just hands
+  it out; `boot_screen_mem_lost` removed).
+- **Build.** The SMB3 stub (`smb3_main.c`) is out of build.py and build_linux_clang.sh. (They
+  pointed at `../SMB3Disassembly/port`, which had moved to `extras/` - the build would have
+  stopped there.) `extras/SMB3Disassembly` itself is untouched.
+- **Removed:** docs/GAME_SELECT.md, ui/graphics/gameportrait/.
+- **Notes for later** (user): online with many more than 8 players while local goes back to
+  4 - docs/ONLINE.md "Direction"; the character select maybe off the menu path; what the game
+  is, to revise - TODO.md "Next up".
+- **Checks:** rt_menu.c, rt_gamesetup.c and rt_bootscreen.c compile (gcc -fsyntax-only, Linux
+  VM: no clang there). Not built or run yet - the Windows build and a run through the menus
+  (Singleplayer, Multiplayer > Local, Multiplayer > Online host, and 1 back out of each) are
+  owed. Save states made before this probably don't load (rt_menu.c / rt_gamesetup.c state variables changed).
+
+---
+
 ## 2026-11-19 (118) - Claude (instance 2): the player family and the world map in the DOL - 698 functions native (`runtime/gm_pf_family.c`, `runtime/gm_wmc_worldmap.c`, new)
 
 - **Claimed (TODO.md), by address range in E2** - the classes next to instance 2's player and

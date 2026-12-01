@@ -30,9 +30,9 @@ What changes (keyboard only):
 
 - **`P_yoko_00`.**
   - Its texture becomes `ui/graphics/boot/keyboard_sideways.png`: a GX RGB5A3 texture (16 bits,
-    3-bit alpha). It sits in guest memory in the game-picture region 0x81870000-0x81900000
-    (`gs_ui_mem_borrow` in `rt_gamesetup.c`), which is free until Game Select. The first game
-    portrait then takes the region back and tells the boot screen (`boot_screen_mem_lost`).
+    3-bit alpha). It sits in guest memory in the free picture region 0x81870000-0x81900000
+    (`gs_ui_mem_borrow` in `rt_gamesetup.c`). (Game Select's portraits shared the region until
+    Game Select was removed, 2026-12-01.)
   - The pane is centred on the box, and its size (divided by its 0.7 scale) is the box's inside
     width, 292 units, by whatever height the PNG's shape gives. Its vertex colours become white.
 - **The text.** Both text boxes get "Do not hold your\nkeyboard sideways." in their own buffers,
@@ -114,7 +114,6 @@ Verified (Linux, GL/llvmpipe):
 - The keyboard screen fades in and out like the original, with the sign over the box's frame and
   the text in the game's font.
 - With `RT_BOOT_KEYBOARD=0` the console's screen is unchanged.
-- Game Select's portrait still loads afterwards, in the same memory.
 - The update screen in the real panel: "Checking for updates" with the spinner, then "Couldn't
   reach the update server" on two lines. With a local copyparty serving 0.1.1 (25 MB, throttled):
   "Downloading version 0.1.1", the bar and the speed, "1: Skip", the version. The change from

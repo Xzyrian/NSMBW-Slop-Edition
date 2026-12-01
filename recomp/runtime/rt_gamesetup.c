@@ -1,14 +1,14 @@
 /* rt_gamesetup.c - the game setup scene (dScGameSetup_c), native.
  *
  * Flow from the title menu (Singleplayer / Multiplayer):
- *     Game Select -> File Select -> character select -> game
- * Back (1) goes the other way: character select -> File Select -> Game Select -> title.
+ *     File Select -> character select -> game
+ * Back (1) goes the other way: character select -> File Select -> title.
  * Singleplayer character select: Start Game (alone, centred) shows only once the character is
  * chosen; 1 then takes the character back (the card returns on it), and 1 again goes back.
  *
- * Game Select and File Select are the game's file select screen (dFileSelect_c) shown two
- * ways: as Game Select it has a single card, "NSMBW", in the middle (more games - level and map
- * packs - come later). The "Select Players" screen (dSelectPlayer_c) is gone: the character
+ * File Select is the game's file select screen (dFileSelect_c). (A "Game Select" screen in
+ * front of it - the same screen with one "NSMBW" card - was removed 2026-12-01: there is only
+ * the one game.) The "Select Players" screen (dSelectPlayer_c) is gone: the character
  * select (dNumberOfPeopleChange_c) opens with 1 player (Singleplayer) or 8 (Multiplayer).
  * Every change of screen goes through black: the screen fades out with everything in place,
  * the next screen is set up while it is black, and it fades in already in place.
@@ -194,9 +194,9 @@ static void play_se(ppc_context *ctx, uint8_t *base, uint32_t id) { gcall(ctx, b
 static uint32_t connect_stage_addr(uint32_t player) { uint32_t info = R32(G_INFO); return player < 4 ? info + 900 + 4 * player : info + 2892 + 4 * player; }
 
 /* ---- what the setup scene is showing ---- */
-enum { PH_GAME, PH_FILE, PH_CHAR };
-static const char *ph_name[] = {"Game Select", "File Select", "character select"};
-static int phase = PH_GAME;              /* the screen in use */
+enum { PH_FILE, PH_CHAR };
+static const char *ph_name[] = {"File Select", "character select"};
+static int phase = PH_FILE;              /* the screen in use */
 static int pending = -1;                 /* the screen to set up once the screen is black */
 static int fs_fade_in_wait;              /* file select set up behind black: fade in when it's ready */
 static int char_fade_in_wait;            /* character select set up behind black: fade in when it's in place */
@@ -215,8 +215,8 @@ static void set_phase(int p) {
     phase = p;
 }
 static void reset_if_left(void) {
-    if (!in_setup() && (gs_scene || phase != PH_GAME || pending >= 0)) {
-        gs_scene = 0; phase = PH_GAME; pending = -1; fs_fade_in_wait = char_fade_in_wait = np_exit_wait = np_back_wait = 0;
+    if (!in_setup() && (gs_scene || phase != PH_FILE || pending >= 0)) {
+        gs_scene = 0; phase = PH_FILE; pending = -1; fs_fade_in_wait = char_fade_in_wait = np_exit_wait = np_back_wait = 0;
         np_buttons = 0; cb_rejoin = 0;
     }
 }
@@ -226,9 +226,9 @@ static void reset_if_left(void) {
 /* Phase_CreateLayoutManagers: the screens. Profile numbers differ between game revisions. */
 void hle_mod_fn_2_1AA4E0(ppc_context *ctx, uint8_t *base) {
     uint32_t self = ctx->r[3];
-    gs_scene = self; phase = PH_GAME; pending = -1;                       /* a new setup scene starts at Game Select */
+    gs_scene = self; phase = PH_FILE; pending = -1;                       /* a new setup scene starts at File Select */
     fs_fade_in_wait = char_fade_in_wait = np_exit_wait = np_back_wait = 0;
-    rt_log("setup", "scene %08X: Game Select (%s)", self, is_multi() ? "multiplayer" : "singleplayer");
+    rt_log("setup", "scene %08X: File Select (%s)", self, is_multi() ? "multiplayer" : "singleplayer");
     int ver = (int)R32(MOD_GAME_VERSION), lt6 = ver < 6, lt8 = ver < 8, off = lt6 ? 0 : lt8 ? 2 : 4;
     uint32_t np = gcall(ctx, base, A_CREATE_CHILD, 4, lt8 ? 694u : 696u, self, 0, 0);
     W32(self + GS_NUMPY, np);
@@ -273,7 +273,7 @@ static void char_select_open(ppc_context *ctx, uint8_t *base, uint32_t self) {
     change_state(ctx, base, self + GS_STATE, ST_GS_CONNECTION_CHECK);
     char_fade_in_wait = 1; wait_start = g_frames_presented;
 }
-/* the file select comes up behind black (Game Select or File Select) */
+/* the file select comes up behind black (back from the character select) */
 static void file_select_open(ppc_context *ctx, uint8_t *base, uint32_t self) {
     uint32_t fs = R32(self + GS_FSEL);
     W8(self + GS_IN_PLAYER_SELECT, 0);
@@ -286,8 +286,8 @@ static void file_select_open(ppc_context *ctx, uint8_t *base, uint32_t self) {
         W8(df + DF_ACTIVE, 0); W32(df + DF_REQUEST, 0);
     }
     change_state(ctx, base, fs + FS_STATE, ST_FS_START_WAIT);             /* (what its GameStartWait does after a fade; clears the choice) */
-    int last = (int8_t)R8(R32(G_SAVE_MNG) + SM_LAST_FILE);               /* the cursor starts on the last file played (Game Select: the middle card) */
-    int cur = phase == PH_GAME ? 1 : (last >= 0 && last < 3) ? last : 0;
+    int last = (int8_t)R8(R32(G_SAVE_MNG) + SM_LAST_FILE);               /* the cursor starts on the last file played */
+    int cur = (last >= 0 && last < 3) ? last : 0;
     W32(fs + FS_CHOICE, (uint32_t)cur); W32(fs + FS_LAST_CHOICE, (uint32_t)cur);
     fs_fade_in_wait = 1; wait_start = g_frames_presented;
 }
@@ -297,7 +297,6 @@ void hle_mod_fn_2_1AAFE0(ppc_context *ctx, uint8_t *base) {
     uint32_t self = ctx->r[3], fs = R32(self + GS_FSEL);
     gs_scene = self;
     fader_status(ctx, base);
-    if (phase == PH_GAME) W32(fs + FS_CHOICE, 1);                       /* Game Select: the one card is the middle one */
     gcall(ctx, base, A_DATEFILE_ANIME_OUT, 1, self);
     if (fs_fade_in_wait) {                                                /* set up behind black: show it once it's ready */
         if (state_is(ctx, base, fs + FS_STATE, "SelectWait") || g_frames_presented - wait_start > 120) {
@@ -306,22 +305,9 @@ void hle_mod_fn_2_1AAFE0(ppc_context *ctx, uint8_t *base) {
         }
     }
     if (!R8(fs + FS_CHOICE_DONE)) return;
-    int back = R8(fs + FS_CHOICE_BACK);
-    if (phase == PH_GAME) {
-        if (back) {                                                       /* Game Select -> title */
-            gcall(ctx, base, A_START_TITLE, 2, 0, 0);
-            change_state(ctx, base, self + GS_STATE, ST_GS_NEXT_SCENE_WAIT);
-            return;
-        }
-        pending = PH_FILE;                                                /* NSMBW (the only game for now) */
-        W8(self + GS_IN_PLAYER_SELECT, 0);
-        change_state(ctx, base, self + GS_STATE, ST_GS_FADE_OUT);
-        return;
-    }
-    if (back) {                                                           /* File Select -> Game Select */
-        pending = PH_GAME;
-        W8(self + GS_IN_PLAYER_SELECT, 0);
-        change_state(ctx, base, self + GS_STATE, ST_GS_FADE_OUT);
+    if (R8(fs + FS_CHOICE_BACK)) {                                        /* File Select -> title */
+        gcall(ctx, base, A_START_TITLE, 2, 0, 0);
+        change_state(ctx, base, self + GS_STATE, ST_GS_NEXT_SCENE_WAIT);
         return;
     }
     W32(R32(self + GS_SELPLY) + SP_BUTTON, 0);
@@ -596,8 +582,7 @@ void hle_mod_fn_2_345C0(ppc_context *ctx, uint8_t *base) {
 }
 
 /* ======================================================= input */
-/* game input while the setup scene changes screens is dropped; Game Select takes only 2/A
-   (choose) and 1/B (back) */
+/* game input while the setup scene changes screens is dropped */
 enum { B_LEFT = 0x0001, B_RIGHT = 0x0002, B_DOWN = 0x0004, B_UP = 0x0008, B_PLUS = 0x0010, B_MINUS = 0x1000 };
 static int fs_screen_live;               /* the file select layout was drawn lately */
 static uint64_t fs_drawn_frame;
@@ -606,8 +591,7 @@ uint32_t gs_filter_buttons(uint32_t b) {
     if (!in_setup() || !gs_scene) return b;
     if (pending >= 0 || fs_fade_in_wait || char_fade_in_wait || np_exit_wait || np_back_wait || fader_seen != FADER_HIDDEN) return b & ~0xFFFFu;
     fs_screen_live = g_frames_presented - fs_drawn_frame <= 3;
-    if (phase == PH_GAME && fs_screen_live) b &= ~(uint32_t)(B_LEFT | B_RIGHT | B_UP | B_DOWN | B_PLUS | B_MINUS);
-    else if (phase == PH_FILE && fs_screen_live && menu_singleplayer()) b &= ~(uint32_t)B_LEFT;   /* (down, sideways: the hidden versus buttons) */
+    if (phase == PH_FILE && fs_screen_live && menu_singleplayer()) b &= ~(uint32_t)B_LEFT;   /* (down, sideways: the hidden versus buttons) */
     return b;
 }
 /* the character select is up and settled (rt_menu.c: the host starts an online game here) */
@@ -619,7 +603,7 @@ static float rdf(uint32_t a) { uint32_t u = R32(a); float f; memcpy(&f, &u, 4); 
 static void wrf(uint32_t a, float f) { uint32_t u; memcpy(&u, &f, 4); W32(a, u); }
 
 /* text boxes: +0xD8 buffer (UTF-16BE), +0xFC buffer bytes, +0xFE length. The game's text is
-   kept so it can be put back (Game Select -> File Select). */
+   kept so it can be put back. */
 #define MAXSAVE 24
 static struct { uint32_t tb; uint16_t text[80]; int n; uint32_t size[2]; } saved[MAXSAVE]; static int nsaved; static uint32_t saved_scene;
 static int text_read(uint32_t tb, uint16_t *out, int max) {
@@ -695,225 +679,14 @@ static void pane_shift(uint32_t pane, int axis, float d) {
 }
 
 
-/* ======================================================= game portraits
- * Game Select: each game's card shows its portrait, ui/graphics/gameportrait/<id>.png (any size,
- * PNG; transparent pixels stay transparent). The card takes the picture's shape: as tall as
- * before, as wide as the picture (its white border stays 5 px all round), and the game's name
- * shows only when there is no picture. The picture is scaled to fit 512 x 512 and kept as a GX
- * CMPR (DXT1) texture in our guest memory, so a few games fit. */
-typedef struct { const char *id, *label; } game_t;
-static const game_t GAMES[] = { {"nsmbw", "NSMBW"} };       /* (level and map packs come later) */
-#define NGAMES  (int)(sizeof GAMES / sizeof GAMES[0])
-#define GP_MEM      0x81870000u                             /* free: past the module's loader scratch, before rt_retro's */
+/* ======================================================= picture memory
+ * 0x81870000-0x81900000 in guest memory is free (past the 8-player module's loader scratch,
+ * before Retro Mario's sheets at 0x81900000). The boot's keyboard picture (rt_bootscreen.c)
+ * keeps its texture there. (Game Select's game portraits used it too, until Game Select was
+ * removed, 2026-12-01.) */
+#define GP_MEM      0x81870000u
 #define GP_MEM_END  0x81900000u
-#define GP_MAX      512
-typedef struct { int state; uint32_t tex; int tw, th; float aspect; } gport_t;   /* state 0 untried, 1 ok, -1 none */
-static gport_t gports[NGAMES];
-static uint32_t gp_next = GP_MEM;
-static int gp_borrowed;
-void boot_screen_mem_lost(void);
-
-/* area-average resample of 0xAARRGGBB to dw x dh (straight alpha: colour weighted by alpha) */
-static float *gp_resample(const uint32_t *px, int w, int h, int dw, int dh) {
-    float *row = calloc((size_t)dw * h * 4, sizeof(float)), *out = calloc((size_t)dw * dh * 4, sizeof(float));
-    double sx = (double)w / dw, sy = (double)h / dh;
-    for (int y = 0; y < h; y++) for (int x = 0; x < dw; x++) {      /* horizontal */
-        double a0 = x * sx, a1 = a0 + sx, acc[4] = {0}, tw = 0;
-        for (int i = (int)a0; i < w && i < a1; i++) {
-            double wgt = (i + 1 < a1 ? i + 1 : a1) - (i > a0 ? i : a0); if (wgt <= 0) continue;
-            uint32_t c = px[(size_t)y * w + i]; double al = (c >> 24) / 255.0;
-            acc[0] += wgt * al * ((c >> 16) & 255); acc[1] += wgt * al * ((c >> 8) & 255); acc[2] += wgt * al * (c & 255); acc[3] += wgt * al; tw += wgt;
-        }
-        float *o = row + ((size_t)y * dw + x) * 4; for (int k = 0; k < 4; k++) o[k] = (float)(acc[k] / tw);
-    }
-    for (int x = 0; x < dw; x++) for (int y = 0; y < dh; y++) {     /* vertical */
-        double a0 = y * sy, a1 = a0 + sy, acc[4] = {0}, tw = 0;
-        for (int i = (int)a0; i < h && i < a1; i++) {
-            double wgt = (i + 1 < a1 ? i + 1 : a1) - (i > a0 ? i : a0); if (wgt <= 0) continue;
-            const float *r = row + ((size_t)i * dw + x) * 4; for (int k = 0; k < 4; k++) acc[k] += wgt * r[k]; tw += wgt;
-        }
-        float *o = out + ((size_t)y * dw + x) * 4;
-        double al = acc[3] / tw;                                    /* back to straight colour */
-        for (int k = 0; k < 3; k++) o[k] = al > 0 ? (float)(acc[k] / tw / al) : 0; o[3] = (float)(al * 255.0);
-    }
-    free(row); return out;
-}
-static uint16_t rgb565(const float c[3]) {
-    int r = (int)(c[0] * 31 / 255 + 0.5f), g = (int)(c[1] * 63 / 255 + 0.5f), b = (int)(c[2] * 31 / 255 + 0.5f);
-    r = r < 0 ? 0 : r > 31 ? 31 : r; g = g < 0 ? 0 : g > 63 ? 63 : g; b = b < 0 ? 0 : b > 31 ? 31 : b;
-    return (uint16_t)(r << 11 | g << 5 | b);
-}
-static void from565(uint16_t v, float c[3]) { int r = v >> 11, g = (v >> 5) & 63, b = v & 31; c[0] = (float)(r << 3 | r >> 2); c[1] = (float)(g << 2 | g >> 4); c[2] = (float)(b << 3 | b >> 2); }
-/* the indices for endpoints c0, c1 (opaque: 4 colours, c0 > c1; with holes: 3 + transparent, c0 <= c1); returns the error */
-static double dxt_fit(const float px[16][4], uint16_t c0, uint16_t c1, uint8_t idx[16]) {
-    float p[4][3], a[3], b[3]; from565(c0, a); from565(c1, b);
-    int four = c0 > c1;
-    for (int k = 0; k < 3; k++) { p[0][k] = a[k]; p[1][k] = b[k];
-        if (four) { p[2][k] = (2 * a[k] + b[k]) / 3; p[3][k] = (a[k] + 2 * b[k]) / 3; } else { p[2][k] = (a[k] + b[k]) / 2; p[3][k] = 0; } }
-    double err = 0;
-    for (int i = 0; i < 16; i++) {
-        if (px[i][3] < 128) { idx[i] = 3; continue; }               /* (only asked for with holes: 3-colour mode) */
-        int best = 0; double bd = 1e30;
-        for (int j = 0; j < (four ? 4 : 3); j++) { double d = 0; for (int k = 0; k < 3; k++) { double e = px[i][k] - p[j][k]; d += e * e; } if (d < bd) { bd = d; best = j; } }
-        idx[i] = (uint8_t)best; err += bd;
-    }
-    return err;
-}
-/* one 4x4 block -> 8 bytes of GX CMPR (big-endian colours; a row per byte, left pixel in the top bits) */
-static void dxt_block(const float px[16][4], uint8_t out[8]) {
-    int holes = 0, n = 0; float mean[3] = {0};
-    for (int i = 0; i < 16; i++) { if (px[i][3] < 128) holes = 1; else { n++; for (int k = 0; k < 3; k++) mean[k] += px[i][k]; } }
-    uint16_t c0 = 0, c1 = 0; uint8_t idx[16];
-    if (!n) { memset(idx, 3, 16); goto write; }
-    for (int k = 0; k < 3; k++) mean[k] /= n;
-    {   double cov[6] = {0};                                        /* principal axis (power iteration) */
-        for (int i = 0; i < 16; i++) if (px[i][3] >= 128) { double d[3]; for (int k = 0; k < 3; k++) d[k] = px[i][k] - mean[k];
-            cov[0] += d[0] * d[0]; cov[1] += d[0] * d[1]; cov[2] += d[0] * d[2]; cov[3] += d[1] * d[1]; cov[4] += d[1] * d[2]; cov[5] += d[2] * d[2]; }
-        double v[3] = {0.577, 0.577, 0.577};
-        for (int it = 0; it < 8; it++) {
-            double nv[3] = {cov[0] * v[0] + cov[1] * v[1] + cov[2] * v[2], cov[1] * v[0] + cov[3] * v[1] + cov[4] * v[2], cov[2] * v[0] + cov[4] * v[1] + cov[5] * v[2]};
-            double l = sqrt(nv[0] * nv[0] + nv[1] * nv[1] + nv[2] * nv[2]); if (l < 1e-9) break;
-            for (int k = 0; k < 3; k++) v[k] = nv[k] / l;
-        }
-        double tmin = 1e30, tmax = -1e30;
-        for (int i = 0; i < 16; i++) if (px[i][3] >= 128) { double t = 0; for (int k = 0; k < 3; k++) t += (px[i][k] - mean[k]) * v[k]; if (t < tmin) tmin = t; if (t > tmax) tmax = t; }
-        float e0[3], e1[3]; for (int k = 0; k < 3; k++) { e0[k] = (float)(mean[k] + v[k] * tmax); e1[k] = (float)(mean[k] + v[k] * tmin); }
-        c0 = rgb565(e0); c1 = rgb565(e1);
-    }
-    if (holes ? c0 > c1 : c0 < c1) { uint16_t t = c0; c0 = c1; c1 = t; }
-    if (!holes && c0 == c1) { memset(idx, 0, 16); goto write; }
-    double err = dxt_fit(px, c0, c1, idx);
-    if (!holes) {                                                   /* least squares on these indices, once */
-        static const float wa[4] = {1, 0, 2.0f / 3, 1.0f / 3};
-        double aa = 0, ab = 0, bb = 0, ax[3] = {0}, bx[3] = {0};
-        for (int i = 0; i < 16; i++) { double x = wa[idx[i]], y = 1 - x; aa += x * x; ab += x * y; bb += y * y;
-            for (int k = 0; k < 3; k++) { ax[k] += x * px[i][k]; bx[k] += y * px[i][k]; } }
-        double det = aa * bb - ab * ab;
-        if (fabs(det) > 1e-6) {
-            float e0[3], e1[3];
-            for (int k = 0; k < 3; k++) { e0[k] = (float)((ax[k] * bb - bx[k] * ab) / det); e1[k] = (float)((bx[k] * aa - ax[k] * ab) / det); }
-            uint16_t n0 = rgb565(e0), n1 = rgb565(e1); if (n0 < n1) { uint16_t t = n0; n0 = n1; n1 = t; }
-            uint8_t idx2[16];
-            if (n0 != n1 && dxt_fit(px, n0, n1, idx2) < err) { c0 = n0; c1 = n1; memcpy(idx, idx2, 16); }
-        }
-    }
-write:
-    out[0] = (uint8_t)(c0 >> 8); out[1] = (uint8_t)c0; out[2] = (uint8_t)(c1 >> 8); out[3] = (uint8_t)c1;
-    for (int r = 0; r < 4; r++) out[4 + r] = (uint8_t)(idx[r * 4] << 6 | idx[r * 4 + 1] << 4 | idx[r * 4 + 2] << 2 | idx[r * 4 + 3]);
-}
-static gport_t *game_portrait(int g) {
-    if (g < 0 || g >= NGAMES) return NULL;
-    gport_t *p = &gports[g];
-    if (p->state) return p->state > 0 ? p : NULL;
-    p->state = -1;
-    char path[1200]; snprintf(path, sizeof path, "%s/ui/graphics/gameportrait/%s.png", g_root, GAMES[g].id);
-    int w, h; uint32_t *px = ui_load_png(path, &w, &h);
-    if (!px) return NULL;
-    /* fit GP_MAX (never bigger than it is), in whole 8x8 tiles */
-    double sc = (double)GP_MAX / (w > h ? w : h); if (sc > 1) sc = 1;
-    int tw = (int)(w * sc / 8 + 0.5) * 8, th = (int)(h * sc / 8 + 0.5) * 8;
-    if (tw < 8) tw = 8; if (th < 8) th = 8;
-    if (gp_borrowed) { gp_borrowed = 0; boot_screen_mem_lost(); }
-    uint32_t bytes = (uint32_t)tw * th / 2, at = (gp_next + 31) & ~31u;
-    if (at + bytes > GP_MEM_END) { free(px); rt_log("setup", "%s: no room for another game picture", path); return NULL; }
-    float *img = gp_resample(px, w, h, tw, th); free(px);
-    uint8_t *dst = G(at);
-    for (int ty = 0; ty < th; ty += 8) for (int tx = 0; tx < tw; tx += 8)
-        for (int sb = 0; sb < 4; sb++) {                            /* (an 8x8 tile: its four 4x4 blocks, row by row) */
-            int bx = tx + (sb & 1) * 4, by = ty + (sb >> 1) * 4; float blk[16][4];
-            for (int i = 0; i < 16; i++) memcpy(blk[i], img + ((size_t)(by + (i >> 2)) * tw + bx + (i & 3)) * 4, 4 * sizeof(float));
-            dxt_block(blk, dst); dst += 8;
-        }
-    free(img);
-    p->tex = at; p->tw = tw; p->th = th; p->aspect = (float)w / h; p->state = 1;
-    gp_next = at + bytes;
-    rt_log("setup", "game picture %s: %dx%d, kept at %dx%d (%u KB)", GAMES[g].id, w, h, tw, th, bytes / 1024);
-    return p;
-}
-/* the boot's keyboard picture (rt_bootscreen.c) borrows the whole region: it is shown long
-   before Game Select; the first game picture after it takes the region back */
-uint32_t gs_ui_mem_borrow(uint32_t bytes) {
-    if (bytes > GP_MEM_END - GP_MEM) return 0;
-    memset(gports, 0, sizeof gports); gp_next = GP_MEM; gp_borrowed = 1;
-    return GP_MEM;
-}
-static int cur_game(void) { return 0; }                             /* (the only game for now) */
-
-/* the card's picture pane shows the portrait: its texture and vertex colours (the card's
-   blue-green gradient) are kept to put back, refreshed whenever they aren't ours (a new layout
-   may reuse the pane's address) */
-#define PIC_VTX      0xD8                                           /* nw4r::lyt::Picture: ut::Color[4] */
-#define PANE_MAT     0x28
-#define MAT_TEXMAP   0x40                                           /* the first TexMap: image, palette, u16 w, h, ..., u32 bits (format: top 4) */
-static struct { uint32_t pane, texmap[7], vtx[4]; } gp_saved;
-static int gp_ours(uint32_t image) { return image >= GP_MEM && image < GP_MEM_END; }
-static void card_picture(uint32_t pane, gport_t *p) {
-    uint32_t mat = pane ? R32(pane + PANE_MAT) : 0, tm = mat ? R32(mat + MAT_TEXMAP) : 0;
-    if (!(tm >= 0x80000000u && tm < 0x94000000u)) return;
-    if (gp_saved.pane != pane || !gp_ours(R32(tm))) {
-        if (!p && gp_saved.pane != pane) return;                    /* (nothing of ours there) */
-        if (!gp_ours(R32(tm))) { gp_saved.pane = pane; for (int i = 0; i < 7; i++) gp_saved.texmap[i] = R32(tm + 4 * i); for (int i = 0; i < 4; i++) gp_saved.vtx[i] = R32(pane + PIC_VTX + 4 * i); }
-    }
-    if (p) {
-        W32(tm, p->tex); W16(tm + 8, (uint16_t)p->tw); W16(tm + 10, (uint16_t)p->th);
-        W32(tm + 0x18, (gp_saved.texmap[6] & 0x0FFFFFFFu) | (14u << 28));       /* GX_TF_CMPR */
-        for (int i = 0; i < 4; i++) W32(pane + PIC_VTX + 4 * i, 0xFFFFFFFFu);
-    } else if (gp_ours(R32(tm))) {
-        for (int i = 0; i < 7; i++) W32(tm + 4 * i, gp_saved.texmap[i]);
-        for (int i = 0; i < 4; i++) W32(pane + PIC_VTX + 4 * i, gp_saved.vtx[i]);
-    }
-}
-/* the card's width changed from what the game set (the game may set it again: then that is the
-   new base); d = 0 puts it back */
-static void cursor_note(uint32_t pane, float wide, float narrow);
-#define MAXWIDTH 12
-static struct { uint32_t pane; float base, written; } widths[MAXWIDTH]; static int nwidth; static uint32_t width_scene;
-static void pane_narrow(uint32_t pane, float d) {
-    if (!pane) return;
-    if (width_scene != gs_scene) { nwidth = 0; width_scene = gs_scene; }
-    int k; for (k = 0; k < nwidth && widths[k].pane != pane; k++) ;
-    float v = rdf(pane + 0x4C);                                     /* mSize.width */
-    if (d == 0) {
-        if (k < nwidth) { if (v == widths[k].written) wrf(pane + 0x4C, widths[k].base); widths[k] = widths[--nwidth]; }
-        return;
-    }
-    if (k == nwidth) { if (nwidth == MAXWIDTH) return; nwidth++; widths[k].pane = pane; widths[k].base = v; }
-    else if (v != widths[k].written) widths[k].base = v;
-    widths[k].written = widths[k].base - d;
-    wrf(pane + 0x4C, widths[k].written);
-    cursor_note(pane, widths[k].base, widths[k].written);
-}
-/* the select cursor (the four orange corners) took the card's size when it was set on it
-   (dGameCom::SelectCursorSetup -> dSelectCursor_c: per cursor, 612 bytes from +0: +772 on,
-   +773 the pane's name, +876 / +880 its width / height). A cursor on a card pane whose width
-   we changed gets the width the card has now - both ways, as the game may set it up in the frame
-   before our change or our putting back */
-#define G_SELECT_CURSOR 0x8042A2C8u                                 /* dSelectCursor_c::m_instance (r13-21432) */
-#define SC_STRIDE 612
-#define SC_ON     772
-#define SC_NAME   773
-#define SC_WIDTH  876
-static struct { char name[18]; float wide, narrow; } cfix[8]; static int ncfix;
-static void cursor_note(uint32_t pane, float wide, float narrow) {
-    char nm[18]; for (int i = 0; i < 17; i++) nm[i] = (char)R8(pane + 0xBC + i); nm[17] = 0;
-    int k; for (k = 0; k < ncfix && strcmp(cfix[k].name, nm); k++) ;
-    if (k == ncfix) { if (ncfix == 8) return; ncfix++; memcpy(cfix[k].name, nm, 18); }
-    cfix[k].wide = wide; cfix[k].narrow = narrow;
-}
-static void cursor_fix(int narrowed) {
-    uint32_t sc = R32(G_SELECT_CURSOR);
-    if (!(sc >= 0x80000000u && sc < 0x94000000u)) return;
-    for (int c = 0; c < 4; c++) {
-        uint32_t e = sc + (uint32_t)c * SC_STRIDE;
-        if (R8(e + SC_ON) != 1) continue;
-        char nm[18]; for (int i = 0; i < 17; i++) nm[i] = (char)R8(e + SC_NAME + i); nm[17] = 0;
-        for (int k = 0; k < ncfix; k++) if (!strcmp(cfix[k].name, nm)) {
-            float w = rdf(e + SC_WIDTH), from = narrowed ? cfix[k].wide : cfix[k].narrow, to = narrowed ? cfix[k].narrow : cfix[k].wide;
-            if (fabsf(w - from) < 0.01f && from != to) wrf(e + SC_WIDTH, to);
-        }
-    }
-}
-static const char *const card_panes[] = {"N_dateFile_00", "P_NumBase_01", "P_Shine_00", "W_dateFile_00", "W_shadow_00", "P_selectBase_00", "W_select_00"};
+uint32_t gs_ui_mem_borrow(uint32_t bytes) { return bytes <= GP_MEM_END - GP_MEM ? GP_MEM : 0; }
 
 /* which of the setup scene's layouts this is */
 enum { L_OTHER, L_FILE_SELECT, L_DATE_FILE, L_CHAR_SELECT };
@@ -933,19 +706,11 @@ static int which_layout(uint32_t layout, uint32_t root, int menu_kind, int *slot
 void gs_layout_calc(uint32_t layout, uint32_t root, int menu_kind) {
     int slot = -1, w = which_layout(layout, root, menu_kind, &slot);
     if (w == L_FILE_SELECT) {
-        /* singleplayer / Game Select: no versus buttons, so the cards and title sit lower
-           (70), then everything 16 up */
-        float dy = (menu_singleplayer() || phase == PH_GAME) ? -70.0f + 16.0f : 0.0f;
+        /* singleplayer: no versus buttons, so the cards and title sit lower (70), then
+           everything 16 up */
+        float dy = menu_singleplayer() ? -70.0f + 16.0f : 0.0f;
         pane_shift(lyt_find_pane(root, "N_fileSelect_00"), 1, dy);
         pane_shift(lyt_find_pane(root, "N_titlePos_00"), 1, dy);
-    } else if (w == L_DATE_FILE) {
-        /* Game Select: the card as wide as its game's picture (the picture is 155 high) */
-        int cur = (int)R32(R32(gs_scene + GS_FSEL) + FS_CHOICE);
-        gport_t *p = phase == PH_GAME && slot == cur ? game_portrait(cur_game()) : NULL;
-        float d = p ? 155.0f * (1.0f - p->aspect) : 0.0f;
-        if (p && d == 0) d = -0.0001f;                              /* (a square picture: still ours) */
-        for (unsigned i = 0; i < sizeof card_panes / sizeof card_panes[0]; i++) pane_narrow(lyt_find_pane(root, card_panes[i]), d);
-        if (phase == PH_GAME ? slot == cur : slot == 0) cursor_fix(p != NULL);   /* (once per frame) */
     } else if (w == L_CHAR_SELECT && !is_multi()) {
         /* singleplayer: Start Game alone, in the middle */
         uint32_t yes = lyt_find_pane(root, "P_yesBase_00");
@@ -962,26 +727,10 @@ void gs_layout_draw(uint32_t layout, uint32_t root, int menu_kind) {
     int slot = -1, w = which_layout(layout, root, menu_kind, &slot);
     if (w == L_FILE_SELECT) {
         fs_drawn_frame = g_frames_presented;
-        int game = phase == PH_GAME;
-        uint32_t title = lyt_find_pane(root, "T_title_00");
-        if (game) text_set(title, "Select a Game", 0); else text_restore(title);
-        show_if(root, "P_copy_00", game, 0); show_if(root, "P_delete_00", game, 0);
-        int no_vs = game || menu_singleplayer();
+        int no_vs = menu_singleplayer();                                  /* singleplayer: no versus buttons */
         show_if(root, "N_Multi_00", no_vs, 0); show_if(root, "N_MultiCoin_00", no_vs, 0);
         uint32_t back = lyt_find_pane(root, "N_back");                   /* "Back 1", as on the character select */
         if (back) { lyt_set_visible(back, 1); lyt_set_alpha(back, 255); }
-    } else if (w == L_DATE_FILE) {
-        int cur = (int)R32(R32(gs_scene + GS_FSEL) + FS_CHOICE), game = phase == PH_GAME;
-        if (game && slot != cur) { vis_set(root, 0); return; }
-        vis_restore(root);
-        static const char *contents[] = {"N_dateFile_01", "P_fileNumBase_02", "N_save"};
-        uint32_t t1 = lyt_find_pane(root, "T_NewdateFile_00"), t2 = lyt_find_pane(root, "T_NewdateFileS");
-        for (int i = 0; i < 3; i++) show_if(root, contents[i], game, 0);
-        gport_t *p = game ? game_portrait(cur_game()) : NULL;           /* the game's picture, or its name on a blank card */
-        card_picture(lyt_find_pane(root, "P_NumBase_01"), p);
-        show_if(root, "N_NewFile_00", game, !p);
-        if (game && !p) { text_set_scaled(t1, GAMES[cur_game()].label, 0, 0.78f); text_set_scaled(t2, GAMES[cur_game()].label, 0, 0.78f); }
-        else { text_restore(t1); text_restore(t2); }
     } else if (w == L_CHAR_SELECT) {
         text_set(lyt_find_pane(root, "T_titleNinzu_00"), is_multi() ? "Multiplayer" : "Singleplayer", 0);
         lyt_set_visible(lyt_find_pane(root, "N_remo_00"), 0);           /* (the four remotes) */

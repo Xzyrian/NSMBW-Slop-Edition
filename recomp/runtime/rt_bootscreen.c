@@ -17,7 +17,7 @@
  * (292 units). Its height follows from its shape: the drawing is the middle 172 units (the box's
  * inside), and what is above and below that (transparent but for the sign) shows over the
  * box's frame. The file is turned into a GX RGB5A3 texture (16 bits, with 3-bit alpha) in our guest
- * memory; it borrows the game picture region (rt_gamesetup.c), which is free until Game Select. */
+ * memory, in the free picture region (gs_ui_mem_borrow, rt_gamesetup.c). */
 #include "rt.h"
 RT_STATE_FILE                                   /* (this file's variables are part of a save state: rt_state.c) */
 
@@ -40,7 +40,6 @@ static const char TEXT[] = "Do not hold your\nkeyboard sideways.";
 static int tex_state;                           /* 0 untried, 1 ok, -1 none */
 static uint32_t tex_addr; static int tex_w, tex_h;
 static float upd_k(void);
-void boot_screen_mem_lost(void) { if (tex_state > 0) tex_state = 0; }   /* (Game Select took the memory back) */
 
 static float rdf(uint32_t a) { uint32_t u = R32(a); float f; memcpy(&f, &u, 4); return f; }
 static void wrf(uint32_t a, float f) { uint32_t u; memcpy(&u, &f, 4); W32(a, u); }

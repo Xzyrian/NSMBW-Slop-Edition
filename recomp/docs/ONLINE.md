@@ -65,8 +65,8 @@ version restarted every copy into the game from boot; the user didn't want the r
 **Menus** (rt_menu.c, 2026-10-15): press 2 > Singleplayer / Multiplayer / Options;
 Multiplayer > **Local** / **Online**. Online opens the Online screen: Host a game / Choose the
 game and save file (host) / Join (type the address) / Leave. Players join first and wait on
-that screen. The host then picks **Choose the game and save file**: the game's own Game Select
-and File Select (multiplayer) run on its PC; at the character select a panel over it lists
+that screen. The host then picks **Choose the game and save file**: the game's own File Select
+(multiplayer) runs on its PC (Game Select before it was removed, 2026-12-01); at the character select a panel over it lists
 who's in and says **2: Start the online game** (1: back). Pressing it starts the online game
 right there - everyone lands in the character select and picks their character with their own
 controller. (The panel holds the other players' buttons until then.)
@@ -290,6 +290,34 @@ Verified (2026-10-15):
 - start in place at field 438: the client needed 256 pages (0.2 MB), loaded, and both games
   were identical for all 4,198 fields after (host pressing through the title into 1-1);
 - the host leaving at field 1500: both went back to their own games and kept running.
+
+## Direction: many players online, 4 local (notes, user 2026-12-01)
+
+Not designed yet - notes to pick up later.
+
+- **Now.** Multiplayer runs on mkwcat's 8-player module (nsmbw-project v0.6.5,
+  `tools/fetch_mod.py`). It is built for Dolphin and one console: 8 controllers (4 Wii Remote
+  channels + 4 GameCube ports), its arrays at 0x8185xxxx sized 8 (`mPlayerType[8]`,
+  `mPlayerMode[8]`, `mRest[8]`, ... - see the `MOD_*` addresses in rt_gamesetup.c). The online
+  game puts each online player in one of the host's 8 slots, so online is capped at 8.
+- **Goal.** Online: many more than 8 players. Local (one PC): the game's unmodified 4-player
+  limit.
+- **Questions for later:**
+  - Does the 8-player module stay at all? Local at 4 doesn't need it; online past 8 needs the
+    player arrays, the 2D players on the character select, the connect stages
+    (`dInfo_c::setPlyConnectStage`) etc. sized N, which the module can't give - likely our own
+    native code (NATIVE_PORT.md / track B) with N as a runtime number.
+  - The game with N players: the camera (zoom to fit everyone), start positions, bubbles,
+    the HUD (lives for 4), level-end / goal pole, coin battle scoring, performance with N
+    player actors.
+  - Characters: the roster (docs/CHARACTERS.md) has more than 8, but with many players
+    characters repeat - tints and the usernames over the players (TODO, profiles) tell them
+    apart.
+  - The netcode: deterministic lockstep + rollback with every PC needing every player's
+    buttons each field. Buttons go through the host now (two trips); with many players the
+    host's upload and the rollback re-runs grow with N - maybe a relay / server, and spectators.
+  - The session's player map, joining mid-game, and what a slot means when there are more
+    players than the local game has.
 
 ## Next
 

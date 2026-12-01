@@ -8,6 +8,18 @@ Legend: `[ ]` open, `[~]` in progress (who), `[x]` done.
 
 ## Next up (user's list)
 
+- [ ] **What the game is** (user, 2026-12-01) - to revise. Settled so far: this is an NSMBW PC
+  port, not a launcher for several games - Game Select and the SMB3 entry are gone (see Done).
+  The user will say more.
+- [ ] **Menu / UI flow** (user, 2026-12-01). Now: press 2 -> Singleplayer / Multiplayer ->
+  File Select -> character select -> game.
+  - [ ] maybe: the character select out of the menu path - the character set on the side
+    (e.g. from the profile's preferred character, changeable any time) for a smoother start.
+    Not the focus yet.
+- [ ] **Online beyond 8 players; local stays at 4** (user, 2026-12-01) - notes only, to go into
+  later: `docs/ONLINE.md` "Direction: many players online, 4 local". The 8-player module is
+  made for Dolphin / one console; online should take many more than 8, and local play goes back
+  to the game's own 4-player limit.
 - [~] **Native port: from emulation to a decompiled PC port** (user, 2026-10-16: performance,
   modding and principle; online play may be taken apart) - `docs/NATIVE_ROADMAP.md`.
   Split (user, 2026-10-16): track A (platform: SDK libraries native, no emulated hardware)
@@ -213,12 +225,6 @@ Legend: `[ ]` open, `[~]` in progress (who), `[x]` done.
   game font) - docs/BOOT_SCREEN.md (2026-10-16)
 - [x] **Update screen in the boot's real panel** (rounded, game font for its text) (2026-10-16)
   - [ ] not run on Windows yet (the layout positions in widescreen modes, the fade)
-- [ ] **Game Select** - pinned: currently one card. Meant for level and map packs;
-  needs restructuring (where packs live, how a pack replaces stages/maps) before more entries.
-  - [x] game portraits: `ui/graphics/gameportrait/<id>.png` on the card, which takes the
-    picture's shape (user, 2026-10-16) - docs/GAME_SELECT.md
-  - [ ] with several games: the cards side by side (the file select has three places), the
-    game's name under / over its portrait
 - [ ] **Free-for-All / Coin Battle** - reachable from the multiplayer File Select and go to the
   8-player character select; nothing past that has been tested.
 - [ ] **Native port of the 8-player module** - 298 of 1318 functions are native (`NATIVE_PORT.md`,
@@ -238,6 +244,11 @@ Legend: `[ ]` open, `[~]` in progress (who), `[x]` done.
 
 ## Done
 
+- [x] 2026-12-01 - Menus (user): the title list's "Game" entry (SMB3 - there is no port) and
+  the Game Select screen are gone. Singleplayer / Multiplayer go straight to File Select; 1 on
+  File Select goes back to the title. The game portraits and docs/GAME_SELECT.md went with it;
+  the SMB3 stub is out of the build (build.py also pointed at `../SMB3Disassembly`, which had
+  moved to `extras/`).
 - [x] 2026-10-15 - SMB1 Mario: no slope slide / small crouch / carrying / Yoshi (and the Yoshi
   model bug), SMB1 goal pole (slide, swing, walk into the castle), vines left/right only, clean
   swim frames, no particles (level, water, map), big Mario sheet, SMB1 sound effects.
