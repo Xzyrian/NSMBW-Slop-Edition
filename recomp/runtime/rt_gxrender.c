@@ -320,7 +320,7 @@ static texent *get_texture(int map) {
     return best;
 }
 void gx_render_tex_invalidate(void) { tex_epoch++; }
-void gx_render_state_loaded(void) { gx_render_tex_invalidate(); }   /* (rt_state.c: guest memory was replaced) */
+void gx_render_state_loaded(void) { extern uint32_t g_xf_gen; g_xf_gen++; gx_render_tex_invalidate(); }   /* (rt_state.c: guest memory was replaced) */
 void gx_render_tlut_load(int reg, uint32_t val) {
     if (reg != 0x65) return;
     uint32_t src = (bp(0x64) & 0xFFFFFF) << 5, dst = (val & 0x3FF) << 9, cnt = ((val >> 10) & 0x7FF) * 32;
@@ -544,6 +544,11 @@ typedef struct {
     int nchan, ntex, ortho, dual;
     float pm[12], nm[9], proj[6];                   /* (pm / nm: when the position matrix index is the same for all) */
     struct { int proj, form, type, row, postnorm; uint32_t post; int tm_const; float tm[12]; float post_m[12]; } tg[8];
+    struct {                                        /* lighting (light_channel's register reads, once per draw) */
+        uint32_t ctl; float mat[4], amb[4]; int dfn, attn_en, spot, nl; int l[8];
+    } lc[2][2];                                     /* [channel][0 color, 1 alpha] */
+    struct { float lcol[4], lp[3], ld[3], a0, a1, a2, k0, k1, k2; } lt[8];
+    int need_nv;                                    /* a lit channel reads the eye-space normal (else it isn't worked out) */
 } xfplan;
 static inline float rcomp(const uint8_t **p, int fmt, float sc) {
     const uint8_t *q = *p;
@@ -587,6 +592,27 @@ static void xfplan_setup(xfplan *P, int vat) {
     P->ortho = xf_r(0x26) != 0;
     for (int i = 0; i < 6; i++) P->proj[i] = xf_f(0x1020 + (uint32_t)i);
     P->dual = xf_r(0x12) & 1;
+    P->need_nv = 0;
+    if (P->nchan) {
+        uint32_t used = 0;
+        for (int ch = 0; ch < P->nchan && ch < 2; ch++) for (int comp = 0; comp < 2; comp++) {
+            uint32_t ctl = xf_r(0x0E + ch + 2 * comp), matr = xf_r(0x0C + ch), ambr = xf_r(0x0A + ch);
+            __typeof__(P->lc[0][0]) *L = &P->lc[ch][comp];
+            L->ctl = ctl;
+            L->mat[0] = (float)(matr >> 24); L->mat[1] = (float)((matr >> 16) & 255); L->mat[2] = (float)((matr >> 8) & 255); L->mat[3] = (float)(matr & 255);
+            L->amb[0] = (float)(ambr >> 24); L->amb[1] = (float)((ambr >> 16) & 255); L->amb[2] = (float)((ambr >> 8) & 255); L->amb[3] = (float)(ambr & 255);
+            uint32_t mask = ((ctl >> 2) & 15) | (((ctl >> 11) & 15) << 4);
+            L->dfn = (ctl >> 7) & 3; L->attn_en = (ctl >> 9) & 1; L->spot = (ctl >> 10) & 1; L->nl = 0;
+            if (ctl & 2) { P->need_nv = 1; for (int l = 0; l < 8; l++) if (mask & (1u << l)) { L->l[L->nl++] = l; used |= 1u << l; } }
+        }
+        for (int l = 0; l < 8; l++) if (used & (1u << l)) {
+            uint32_t base = 0x600 + l * 0x10, lc = gx.xf_mem[base + 3];
+            P->lt[l].lcol[0] = (float)(lc >> 24); P->lt[l].lcol[1] = (float)((lc >> 16) & 255); P->lt[l].lcol[2] = (float)((lc >> 8) & 255); P->lt[l].lcol[3] = (float)(lc & 255);
+            for (int i = 0; i < 3; i++) { P->lt[l].lp[i] = xf_f(base + 10 + (uint32_t)i); P->lt[l].ld[i] = xf_f(base + 13 + (uint32_t)i); }
+            P->lt[l].a0 = xf_f(base + 4); P->lt[l].a1 = xf_f(base + 5); P->lt[l].a2 = xf_f(base + 6);
+            P->lt[l].k0 = xf_f(base + 7); P->lt[l].k1 = xf_f(base + 8); P->lt[l].k2 = xf_f(base + 9);
+        }
+    }
     if (!P->pn_vtx) {
         for (int i = 0; i < 12; i++) P->pm[i] = xf_f((uint32_t)P->def_pn * 4 + (uint32_t)i);
         for (int i = 0; i < 9; i++) P->nm[i] = xf_f(0x400 + (uint32_t)P->def_pn * 3 + (uint32_t)i);
@@ -596,12 +622,64 @@ static void xfplan_setup(xfplan *P, int vat) {
         P->tg[t].proj = (info >> 1) & 1; P->tg[t].form = (info >> 2) & 1; P->tg[t].type = (info >> 4) & 7; P->tg[t].row = (info >> 7) & 31;
         P->tg[t].postnorm = (post & 0x100) != 0; P->tg[t].post = 0x500 + (post & 63) * 4;
         P->tg[t].tm_const = !P->tm_vtx[t];
-        if (P->tg[t].tm_const) for (int i = 0; i < 12; i++) P->tg[t].tm[i] = xf_f((uint32_t)P->def_tm[t] * 4 + (uint32_t)i);
-        for (int i = 0; i < 12; i++) P->tg[t].post_m[i] = xf_f(P->tg[t].post + (uint32_t)i);
+        if (P->tg[t].tm_const && P->tg[t].type == 0) for (int i = 0; i < 12; i++) P->tg[t].tm[i] = xf_f((uint32_t)P->def_tm[t] * 4 + (uint32_t)i);
+        if (P->dual) for (int i = 0; i < 12; i++) P->tg[t].post_m[i] = xf_f(P->tg[t].post + (uint32_t)i);
     }
 }
+/* light_channel with the plan's constants: the same expressions in the same order per vertex */
+static void light_channel_p(const xfplan *P, int chan, const float pos[3], const float n[3], const float vcol[4], float out[4]) {
+    for (int comp = 0; comp < 2; comp++) {
+        const __typeof__(P->lc[0][0]) *C = &P->lc[chan][comp];
+        uint32_t ctl = C->ctl;
+        const float *mat = (ctl & 1) ? vcol : C->mat, *amb = (ctl & 0x40) ? vcol : C->amb;
+        float res[4];
+        if (!(ctl & 2)) memcpy(res, mat, sizeof res);
+        else {
+            float acc[4] = {amb[0], amb[1], amb[2], amb[3]};
+            int dfn = C->dfn;
+            for (int li = 0; li < C->nl; li++) {
+                const __typeof__(P->lt[0]) *T = &P->lt[C->l[li]];
+                float L[3] = {T->lp[0] - pos[0], T->lp[1] - pos[1], T->lp[2] - pos[2]};
+                float dist2 = L[0] * L[0] + L[1] * L[1] + L[2] * L[2], dist = sqrtf(dist2);
+                if (dist > 0) { L[0] /= dist; L[1] /= dist; L[2] /= dist; }
+                float ndl = n[0] * L[0] + n[1] * L[1] + n[2] * L[2];
+                float d = dfn == 0 ? 1.0f : dfn == 1 ? ndl : (ndl > 0 ? ndl : 0);
+                float att = 1.0f;
+                if (C->attn_en) {
+                    float a0 = T->a0, a1 = T->a1, a2 = T->a2, k0 = T->k0, k1 = T->k1, k2 = T->k2;
+                    const float *ld = T->ld;
+                    if (C->spot) {
+                        float cs = L[0] * ld[0] + L[1] * ld[1] + L[2] * ld[2];
+                        if (cs < 0) cs = 0;
+                        float ca = a0 + a1 * cs + a2 * cs * cs; if (ca < 0) ca = 0;
+                        float da = k0 + k1 * dist + k2 * dist2;
+                        att = da != 0 ? ca / da : 0;
+                    } else {
+                        float hn = n[0] * ld[0] + n[1] * ld[1] + n[2] * ld[2];
+                        if (ndl <= 0) hn = 0; if (hn < 0) hn = 0;
+                        float ca = a0 + a1 * hn + a2 * hn * hn, da = k0 + k1 * hn + k2 * hn * hn;
+                        att = da != 0 ? ca / da : 0; if (att < 0) att = 0;
+                    }
+                }
+                for (int k = 0; k < 4; k++) acc[k] += T->lcol[k] * d * att;
+            }
+            for (int k = 0; k < 4; k++) { float c = acc[k] < 0 ? 0 : acc[k] > 255 ? 255 : acc[k]; res[k] = mat[k] * c / 255.0f; }
+        }
+        if (comp == 0) { out[0] = res[0]; out[1] = res[1]; out[2] = res[2]; } else out[3] = res[3];
+    }
+}
+/* the plan of the last draw with each VAT, while no vertex-format / XF load came since (g_xf_gen):
+   runs of draws with the same setup (a level's tiles, text) skip xfplan_setup */
+static const xfplan *xfplan_get(int vat) {
+    extern uint32_t g_xf_gen;
+    static xfplan plans[8]; static uint32_t gen[8];
+    vat &= 7;
+    if (gen[vat] != g_xf_gen) { xfplan_setup(&plans[vat], vat); gen[vat] = g_xf_gen; }
+    return &plans[vat];
+}
 static void xform_batch(int vat, uint32_t count, const uint8_t *data, vtx *out) {
-    xfplan P; xfplan_setup(&P, vat);
+    const xfplan *PP = xfplan_get(vat);
+#define P (*PP)
     const uint8_t *p = data;
     for (uint32_t n = 0; n < count; n++) {
         rawv r;                                                 /* ---- decode (as decode_vertex) */
@@ -641,7 +719,7 @@ static void xform_batch(int vat, uint32_t count, const uint8_t *data, vtx *out) 
         float in[4] = {r.pos[0], r.pos[1], r.pos[2], 1.0f}, mv[3];
         for (int k = 0; k < 3; k++) mv[k] = M[k * 4] * in[0] + M[k * 4 + 1] * in[1] + M[k * 4 + 2] * in[2] + M[k * 4 + 3] * in[3];
         float nv[3] = {0, 0, 1};
-        if (P.nchan) {
+        if (P.need_nv) {                                        /* (only lit channels read it) */
             if (P.pn_vtx) { for (int i = 0; i < 9; i++) ntmp[i] = xf_f(0x400 + (uint32_t)r.pnidx * 3 + (uint32_t)i); NM = ntmp; } else NM = P.nm;
             for (int i = 0; i < 3; i++) nv[i] = NM[i * 3] * r.nrm[0] + NM[i * 3 + 1] * r.nrm[1] + NM[i * 3 + 2] * r.nrm[2];
             float nl = sqrtf(nv[0] * nv[0] + nv[1] * nv[1] + nv[2] * nv[2]); if (nl > 0) { nv[0] /= nl; nv[1] /= nl; nv[2] /= nl; }
@@ -650,7 +728,7 @@ static void xform_batch(int vat, uint32_t count, const uint8_t *data, vtx *out) 
         if (P.ortho) { o->x = pj[0] * mv[0] + pj[1]; o->y = pj[2] * mv[1] + pj[3]; o->z = pj[4] * mv[2] + pj[5]; o->w = 1.0f; }
         else { o->x = pj[0] * mv[0] + pj[1] * mv[2]; o->y = pj[2] * mv[1] + pj[3] * mv[2]; o->z = pj[4] * mv[2] + pj[5]; o->w = -mv[2]; }
         for (int ch = 0; ch < 2; ch++) {
-            if (ch < P.nchan) light_channel(ch, mv, nv, r.col[ch], o->col[ch]);
+            if (ch < P.nchan) light_channel_p(&P, ch, mv, nv, r.col[ch], o->col[ch]);
             else memcpy(o->col[ch], r.col[ch], sizeof o->col[ch]);
         }
         for (int t = 0; t < P.ntex; t++) {
@@ -683,6 +761,7 @@ static void xform_batch(int vat, uint32_t count, const uint8_t *data, vtx *out) 
         }
     }
 }
+#undef P
 
 static void to_screen(vtx *v) {
     float iw = v->w != 0 ? 1.0f / v->w : 0;
@@ -1205,7 +1284,14 @@ void gx_render_draw(int prim, int vat, uint32_t count, const uint8_t *data) {
 int g_null_render;                                           /* NSMBW_RENDERER=null: draw nothing (logic/timing tests; also labels the Windows title) */
 static void gx_render_draw_impl(int prim, int vat, uint32_t count, const uint8_t *data) {
     if (!count) return;
-    if (g_null_render || g_resim) { frame_draws++; return; }   /* (g_resim: fields run again after a rollback - not shown) */
+    if (g_null_render || g_resim) {                            /* (g_resim: fields run again after a rollback - not shown) */
+        static int nx = -1; if (nx < 0) nx = getenv("RT_NULL_XFORM") != NULL;   /* (testing: the GL renderer's vertex work, timed, nothing drawn) */
+        if (nx && g_null_render) {
+            static vtx *v; static uint32_t cap; if (count > cap) { cap = count * 2; v = realloc(v, sizeof(vtx) * cap); }
+            uint64_t t = rt_now_ns(); xform_batch(vat, count, data, v); g_perf_xform_ns += rt_now_ns() - t;
+        }
+        frame_draws++; return;
+    }
     if (gl_on) { gl_draw(prim, vat, count, data); if (!gl_cmp) return; frame_draws--; }
     static int drawcmp_frame = -2; static uint64_t prev_diff;
     if (drawcmp_frame == -2) { const char *e = getenv("RT_GLDRAWCMP"); drawcmp_frame = e ? atoi(e) : -1; }

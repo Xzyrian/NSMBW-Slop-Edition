@@ -6,6 +6,37 @@ without re-deriving it.
 
 ---
 
+## 2026-12-01 (200) - Claude (cloud, branch perf/cloud-optimization): a slow PC's log; CPU in the log; cheaper vertex setup
+
+The user's second log (#71): another PC, AMD Radeon integrated graphics (driver 23.19), render
+scale 1, build 0.1.71, ~20 fps in play. What it shows:
+- **The CPU is the limit.** In levels the game's own code took 20-25 ms a frame (the cloud's
+  2.3 GHz Xeon core: ~3.8 ms) and the CPU vertex work 3-20 ms (12,000-draw frames: 15-20 ms;
+  the cloud: ~3 ms for 8,000) - this CPU is ~4-6x slower than the cloud's core. With vsync, a
+  frame that needs 20 ms waits for 33 ms, one that needs 35 waits for 50: the frame times are
+  almost all 33.3 / 50.0 / 66.7 ms.
+- **First-time shader compiles are far slower on this driver**: 183 ms, 259 ms, 1,031 ms (one
+  frame) - the 4080 took 22-71 ms. The cache had 76 programs: an early session.
+- 6 frames of 0.8-2 s counted as "game" in scenes 3 / 8 (the world map) with normal draws: not
+  explained by this log (0.1.71 has no swap / window-message split or CPU line). The audio fell
+  to 25,196 samples/s around them.
+Changes:
+- The log's first lines name the CPU, its logical processors, AVX2, and (Windows) battery or
+  plugged in (rt_core.c log_cpu).
+- Vertex work (xform_batch): the per-draw plan is reused while no vertex-format / XF load came
+  since (g_xf_gen, rt_gx.c, bumped by CP 0x50-0x90 loads, XF loads, indexed XF loads, a GX reset
+  and a save-state load); lighting's register reads moved into the plan (light_channel_p: the
+  same expressions per vertex); the eye-space normal is only worked out when a lit channel reads
+  it; texgen matrices / post-matrices are copied only when used. CPU vertex time in 1-1
+  (RT_NULL_XFORM=1, frames 2400-6000): 2.99 -> 2.54 ms. RT_XFORM_CHECK=1 (new: runs both paths,
+  compares every vertex): 56 million vertices (55 million lit), none differ. Memory hash: same.
+- RT_NULL_XFORM=1 (testing): the null renderer runs the GL renderer's vertex work and times it.
+What's left in xform_batch is mostly the normalizations (sqrt + divides) of the normal and of
+dual-texgen results: a vertex-at-a-time path can't avoid them; doing 8 vertices at once (AVX,
+identical per lane) or moving the transform to the vertex shader would be the next step.
+
+---
+
 ## 2026-12-01 (199) - Claude (cloud, branch perf/cloud-optimization): first hitch log from the user's PC (#71)
 
 The user's log (Windows, RTX 4080, render_scale 3, frametime_log = 20, frame_graph = 1, ~19

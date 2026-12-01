@@ -59,7 +59,10 @@ int gx_vertex_size(int vat) {
 }
 
 /* ------------------------------------------------------------------ register loads */
+uint32_t g_xf_gen RT_LOCAL = 1;                /* bumped by every CP vertex-format / XF load: the renderer's per-draw
+                                                  vertex plan is reused while it stays the same (rt_gxrender.c) */
 static void load_cp(uint8_t reg, uint32_t v) {
+    if ((reg & 0xF0) >= 0x50 && (reg & 0xF0) <= 0x90) g_xf_gen++;
     switch (reg & 0xF0) {
     case 0x30: gx.cp_matidx_a = v; return;
     case 0x40: gx.cp_matidx_b = v; return;
@@ -79,6 +82,7 @@ static int xf_trace(void) {
     return left > 0 && g_frames_presented >= at && left--;
 }
 static void load_xf(uint32_t addr, const uint8_t *p, int n) {
+    g_xf_gen++;
     if (addr != 0 && addr != 0x78 && addr < 0x1000 && xf_trace()) rt_log("xf", "load addr %04X n %d first %02X%02X%02X%02X", addr, n, p[0], p[1], p[2], p[3]);
     for (int i = 0; i < n; i++, addr++) {
         uint32_t v = ((uint32_t)p[4 * i] << 24) | (p[4 * i + 1] << 16) | (p[4 * i + 2] << 8) | p[4 * i + 3];
@@ -89,6 +93,7 @@ static void load_xf(uint32_t addr, const uint8_t *p, int n) {
 static void load_xf_indexed(int which, uint32_t v) {
     /* LOAD_INDX_A..D: (index<<16) | ((n-1)<<12) | addr ; arrays 12..15 */
     uint32_t idx = v >> 16, n = ((v >> 12) & 0xF) + 1, addr = v & 0xFFF;
+    g_xf_gen++;
     uint32_t src = gx.cp_array_base[12 + which] + idx * gx.cp_array_stride[12 + which];
     if (xf_trace()) rt_log("xf", "indexed %c idx %u n %u addr %03X src %08X (base %08X stride %u) first %08X", 'A' + which, idx, n, addr, src,
                            gx.cp_array_base[12 + which], gx.cp_array_stride[12 + which], R32(0x80000000u | src));
@@ -268,6 +273,7 @@ void hle_fn_801C4B70(ppc_context *ctx, uint8_t *base) { (void)ctx; (void)base; f
 
 void gx_init(void) {
     memset(&gx, 0, sizeof gx);
+    g_xf_gen++;
     gx.bp_mask = 0xFFFFFF;
     gx_render_init();
 }

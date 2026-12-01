@@ -717,7 +717,19 @@ static void gl_draw(int prim, int vat, uint32_t count, const uint8_t *data) {
     extern uint64_t g_perf_xform_ns; extern int g_time_this_draw; uint64_t tx0 = g_time_this_draw ? rt_now_ns() : 0;   /* (sampled: gx_render_draw) */
     {   static int slow = -1; if (slow < 0) slow = getenv("RT_SLOWXFORM") != NULL;   /* (testing: the per-vertex path) */
         if (slow) for (uint32_t i = 0; i < count; i++) { rawv r; decode_vertex(vat, &p, &r); transform_vertex(&r, &v[i]); }
-        else xform_batch(vat, count, data, v); }
+        else xform_batch(vat, count, data, v);
+        static int chk = -1; if (chk < 0) chk = getenv("RT_XFORM_CHECK") != NULL;   /* (testing: xform_batch against the per-vertex path) */
+        if (chk && !slow) {
+            static vtx *a, *b; static uint32_t cap; static uint64_t nchk, nbad, nlit;
+            if (xf_r(0x09) & 3) nlit += count;
+            if (count > cap) { cap = count * 2; a = realloc(a, sizeof(vtx) * cap); b = realloc(b, sizeof(vtx) * cap); }
+            memset(a, 0, sizeof(vtx) * count); memset(b, 0, sizeof(vtx) * count);
+            xform_batch(vat, count, data, a);
+            const uint8_t *q = data; for (uint32_t i = 0; i < count; i++) { rawv r; decode_vertex(vat, &q, &r); transform_vertex(&r, &b[i]); }
+            nchk += count;
+            for (uint32_t i = 0; i < count; i++) if (memcmp(&a[i], &b[i], sizeof(vtx))) { if (nbad++ < 10) rt_log("gl", "RT_XFORM_CHECK: vertex %u of a %u-vertex draw differs (lighting channels %u)", i, count, xf_r(0x09) & 3); }
+            static uint64_t lastlog; if (nchk - lastlog > 2000000) { lastlog = nchk; rt_log("gl", "RT_XFORM_CHECK: %llu vertices compared (%llu lit), %llu differ", (unsigned long long)nchk, (unsigned long long)nlit, (unsigned long long)nbad); }
+        } }
     { extern int g_time_all_draws; if (g_time_this_draw) g_perf_xform_ns += (rt_now_ns() - tx0) * (g_time_all_draws ? 1 : 16); }
     float sx = xf_f(0x101A), sy = xf_f(0x101B), sz = xf_f(0x101C), ox = xf_f(0x101D), oy = xf_f(0x101E), oz = xf_f(0x101F);
     float so_x = (float)((bp(0x59) & 0x3FF) * 2) - 342.0f, so_y = (float)(((bp(0x59) >> 10) & 0x3FF) * 2) - 342.0f;

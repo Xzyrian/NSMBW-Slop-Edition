@@ -988,8 +988,32 @@ static void setup_low_memory(void) {
     rt_log("boot", "FST at %08X (%u bytes), bi2 at %08X", fst_addr, fst_max, bi2_addr);
 }
 
+/* the CPU, in the log (performance reports: the game thread's speed is mostly the CPU's) */
+#include <cpuid.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+static void log_cpu(void) {
+    unsigned r[12] = {0}, a, b, c, d; char brand[49] = "";
+    if (__get_cpuid(0x80000000u, &a, &b, &c, &d) && a >= 0x80000004u) {
+        for (unsigned i = 0; i < 3; i++) __get_cpuid(0x80000002u + i, &r[i * 4], &r[i * 4 + 1], &r[i * 4 + 2], &r[i * 4 + 3]);
+        memcpy(brand, r, 48); brand[48] = 0;
+    }
+    const char *s = brand; while (*s == ' ') s++;
+    int avx2 = 0;
+    if (__get_cpuid_max(0, NULL) >= 7) { __cpuid_count(7, 0, a, b, c, d); avx2 = (b >> 5) & 1; }
+#ifdef _WIN32
+    SYSTEM_INFO si; GetSystemInfo(&si); int ncpu = (int)si.dwNumberOfProcessors;
+    SYSTEM_POWER_STATUS ps; const char *pw = "";
+    if (GetSystemPowerStatus(&ps)) pw = ps.ACLineStatus == 0 ? ", on battery" : ps.ACLineStatus == 1 ? ", plugged in" : "";
+#else
+    int ncpu = (int)sysconf(_SC_NPROCESSORS_ONLN); const char *pw = "";
+#endif
+    rt_log("boot", "CPU: %s (%d logical processors%s%s)", *s ? s : "unknown", ncpu, avx2 ? ", AVX2" : ", no AVX2", pw);
+}
 static void guest_boot(void *arg) {
     (void)arg;
+    log_cpu();
     ppc_context *ctx = &main_thread.ctx;
     ctx->msr = 0x00002032;                 /* FP, IR, DR, RI */
     ctx->r[1] = 0x816FFFF0;
