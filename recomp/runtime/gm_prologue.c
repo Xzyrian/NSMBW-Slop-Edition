@@ -11092,15 +11092,9 @@ const int gm_prologue_count = 5546;
 uint32_t gm_psq_last_;
 uint32_t gm_prologue_(ppc_context *ctx, uint8_t *base, uint32_t addr) {
     gm_psq_last_ = 0;
-    /* (a direct-mapped cache in front of the binary search: this runs on every native call) */
-    static const gm_prologue_t *cache[4096] RT_LOCAL;
-    const gm_prologue_t **slot = &cache[(addr >> 2) & 4095], *p = *slot;
-    if (!p || p->addr != addr) {
-        int lo = 0, hi = gm_prologue_count - 1;
-        p = 0;
-        while (lo <= hi) { int m = (lo + hi) / 2; if (gm_prologues[m].addr == addr) { p = &gm_prologues[m]; break; } if (gm_prologues[m].addr < addr) lo = m + 1; else hi = m - 1; }
-        if (p) *slot = p;
-    }
+    int lo = 0, hi = gm_prologue_count - 1;
+    const gm_prologue_t *p = 0;
+    while (lo <= hi) { int m = (lo + hi) / 2; if (gm_prologues[m].addr == addr) { p = &gm_prologues[m]; break; } if (gm_prologues[m].addr < addr) lo = m + 1; else hi = m - 1; }
     if (!p) { static int bad; if (bad++ < 8) rt_log("gm", "GM_FN: no prologue for %08X", addr); return 0; }
     if (!p->size) return 0;
     uint32_t sp = ctx->r[1], n = sp - p->size, psq = 0;

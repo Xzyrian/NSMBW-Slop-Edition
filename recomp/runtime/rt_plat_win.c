@@ -131,7 +131,7 @@ static void prof_add(uint32_t leaf, uint32_t caller, uint32_t ext) {
 static void prof_write(void) {
     char p[1200]; snprintf(p, sizeof p, "%s/nsmbw_profile.txt", g_root);
     FILE *f = fopen(p, "w"); if (!f) return;
-    fprintf(f, "# samples %llu lost %llu | columns: count leaf_offset caller_offset in_windows_dll|scene<<8\n", (unsigned long long)prof_samples, (unsigned long long)prof_lost);
+    fprintf(f, "# samples %llu lost %llu | columns: count leaf_offset caller_offset in_windows_dll\n", (unsigned long long)prof_samples, (unsigned long long)prof_lost);
     while (InterlockedExchange(&prof_lock, 1)) Sleep(0);
     for (int i = 0; i < PROF_N; i++) if (prof[i].count >= 2) fprintf(f, "%u %X %X %u\n", prof[i].count, prof[i].leaf, prof[i].caller, prof[i].ext);
     InterlockedExchange(&prof_lock, 0);
@@ -161,7 +161,6 @@ static DWORD WINAPI prof_main(LPVOID arg) {
                 if (in_image(c.Rip)) caller = (uint32_t)(c.Rip - img_base);
             }
             ResumeThread(prof_target);
-            ext |= (uint32_t)(R16(0x80428732u) & 0xFF) << 8;        /* (the scene: 3 world map, 5 stage... - per scene in profile_win.py) */
             while (InterlockedExchange(&prof_lock, 1)) Sleep(0);
             prof_add(leaf, caller, ext); prof_samples++;
             InterlockedExchange(&prof_lock, 0);
@@ -174,8 +173,7 @@ static void prof_start(void) {
     /* Off unless NSMBW_PROFILE=1: suspending the game thread 1000 times a second costs it time
        on every sample, and when the sampler thread is descheduled while the game thread is
        suspended the game stalls for a whole scheduler slice (~15 ms) - a hitch. */
-    const char *e = getenv("NSMBW_PROFILE");
-    if (!(e ? *e == '1' : rt_setting("profiler", 0) == 1)) return;   /* (or settings.ini profiler = 1: tools/profile_win.py) */
+    const char *e = getenv("NSMBW_PROFILE"); if (!(e && *e == '1')) return;
     img_base = (uintptr_t)GetModuleHandleA(NULL);
     IMAGE_DOS_HEADER *dos = (IMAGE_DOS_HEADER *)img_base; IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(img_base + dos->e_lfanew);
     img_end = img_base + nt->OptionalHeader.SizeOfImage;
@@ -311,14 +309,10 @@ int plat_gl_present_begin(int *x, int *y, int *w, int *h, int *cw, int *ch) {
     return 1;
 }
 void plat_gl_present_end(void) {
-    extern uint64_t g_perf_swap_ns, g_perf_pump_ns;           /* (frame-time log: where a slow present went) */
-    uint64_t t0 = rt_now_ns();
     SwapBuffers(gl_dc);
-    uint64_t t1 = rt_now_ns(); g_perf_swap_ns += t1 - t0;
     ValidateRect(hwnd, NULL);
     fps_title();
     plat_pump();
-    g_perf_pump_ns += rt_now_ns() - t1;
 }
 static char title_note[120];
 static void set_title(double fps) {
@@ -479,42 +473,6 @@ int plat_gl_create(void) {
     if (p_swap) p_swap(0);                  /* the game paces itself off the emulated video timer */
     gl_window = in_window;
     return 1;
-}
-
-/* a second context for the shader precompiler's thread (rt_gxgl.inc): its own hidden window
-   (made here, on the thread that pumps messages) with the game's pixel format; nothing shared -
-   the worker only hands back program binaries */
-typedef struct { HDC dc; HGLRC ctx; } glworker;
-void *plat_gl_worker_create(void) {
-    if (!gl_lib || !gl_dc || !p_wglGetProcAddress) return NULL;
-    PFN_wglCreateContextAttribsARB p_attribs = (PFN_wglCreateContextAttribsARB)p_wglGetProcAddress("wglCreateContextAttribsARB");
-    if (!p_attribs) return NULL;
-    WNDCLASSA wc = {0};
-    wc.style = CS_OWNDC; wc.lpfnWndProc = DefWindowProcA; wc.hInstance = GetModuleHandleA(NULL); wc.lpszClassName = "nsmbw_glworker";
-    RegisterClassA(&wc);
-    HWND w = CreateWindowA("nsmbw_glworker", "gl worker", WS_POPUP, 0, 0, 16, 16, NULL, NULL, wc.hInstance, NULL);
-    if (!w) return NULL;
-    HDC dc = GetDC(w);
-    int pf = GetPixelFormat(gl_dc); PIXELFORMATDESCRIPTOR pfd;
-    if (!pf || !DescribePixelFormat(gl_dc, pf, sizeof pfd, &pfd) || !SetPixelFormat(dc, pf, &pfd)) { DestroyWindow(w); return NULL; }
-    static const int attrs[3][8] = { {0x2091, 3, 0x2092, 3, 0x9126, 1, 0}, {0x2091, 3, 0x2092, 3, 0x9126, 2, 0}, {0x2091, 4, 0x2092, 0, 0} };
-    HGLRC ctx = NULL;
-    for (int i = 0; i < 3 && !ctx; i++) ctx = p_attribs(dc, NULL, attrs[i]);
-    if (!ctx) { DestroyWindow(w); return NULL; }
-    glworker *g = calloc(1, sizeof *g); g->dc = dc; g->ctx = ctx;
-    return g;
-}
-int plat_gl_worker_bind(void *h) {
-    glworker *g = h; if (!g) return 0;
-    PFN_wglMakeCurrent p_make = (PFN_wglMakeCurrent)GetProcAddress(gl_lib, "wglMakeCurrent");
-    return p_make && p_make(g->dc, g->ctx);
-}
-typedef struct { void (*fn)(void *); void *arg; } thread_start_t;
-static DWORD WINAPI thread_tramp(LPVOID p) { thread_start_t t = *(thread_start_t *)p; free(p); t.fn(t.arg); return 0; }
-void plat_thread_start(void (*fn)(void *), void *arg) {
-    thread_start_t *t = malloc(sizeof *t); t->fn = fn; t->arg = arg;
-    HANDLE h = CreateThread(NULL, 0, thread_tramp, t, 0, NULL);
-    if (h) { SetThreadPriority(h, THREAD_PRIORITY_BELOW_NORMAL); CloseHandle(h); } else free(t);
 }
 
 /* ------------------------------------------------------------------ audio (waveOut, 32 kHz stereo)

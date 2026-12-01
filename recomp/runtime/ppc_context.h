@@ -148,11 +148,8 @@ PPC_INLINE double fres(double d) { return (double)(float)(1.0 / d); }
 PPC_INLINE double frsqrte(double d) { return 1.0 / sqrt(d); }
 
 /* ---- paired-single quantized load/store (GQR-driven) ---- */
-/* 2^k for the GQR scales (-32..31): exact, built from the exponent bits (no ldexp call) */
-PPC_INLINE double ppc_pow2(int32_t k) { uint64_t u = (uint64_t)(1023 + k) << 52; double d; memcpy(&d, &u, 8); return d; }
 PPC_INLINE double psq_dequant(uint8_t *b, uint32_t a, uint32_t type, uint32_t scale, uint32_t *sz) {
-    if (type < 4) { *sz = 4; return ldfs(b, a); }          /* (floats: the usual case, no scale) */
-    double s = ppc_pow2(-(int32_t)((int8_t)(scale << 2) >> 2));
+    double s = ldexp(1.0, -(int32_t)((int8_t)(scale << 2) >> 2));
     switch (type) {
     case 4: *sz = 1; return (double)ld8(b, a) * s;
     case 5: *sz = 2; return (double)ld16(b, a) * s;
@@ -162,8 +159,8 @@ PPC_INLINE double psq_dequant(uint8_t *b, uint32_t a, uint32_t type, uint32_t sc
     }
 }
 PPC_INLINE void psq_quant(uint8_t *b, uint32_t a, double v, uint32_t type, uint32_t scale, uint32_t *sz) {
-    if (type < 4) { *sz = 4; stfs(b, a, v); return; }      /* (floats: the usual case, no scale) */
-    double x = v * ppc_pow2((int32_t)((int8_t)(scale << 2) >> 2));
+    double s = ldexp(1.0, (int32_t)((int8_t)(scale << 2) >> 2));
+    double x = v * s;
     switch (type) {
     case 4: *sz = 1; st8(b, a, (uint8_t)(x < 0 ? 0 : x > 255 ? 255 : x)); break;
     case 5: *sz = 2; st16(b, a, (uint16_t)(x < 0 ? 0 : x > 65535 ? 65535 : x)); break;

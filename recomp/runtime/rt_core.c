@@ -191,11 +191,6 @@ static const struct { const char *key; int def; const char *help; } setting_defs
     {"net_port", 41790, "online: the UDP port you host on (forward it on your router)"},
     {"net_rollback", 1, "online (host): 1 = rollback (your own buttons act at once, the others' are guessed and corrected), 0 = lockstep"},
     {"net_input_delay", 0, "online (host): input delay in video fields (17 ms each). Rollback: 0 = none (default), 1-8; lockstep: 0 = automatic from the pings, 1-15"},
-    /* performance (#71: rt_gxrender.c frametime_tick, rt_menu.c frame_graph_draw) */
-    {"profiler", 0, "1 = sample where the game spends its time (nsmbw_profile.txt, every 20 s; tools/profile_win.py reads it) - costs a little speed"},
-    {"gpu_vertex", 0, "1 = vertex transform, lighting and texgen on the GPU (vertex shader) instead of the CPU - helps when the CPU is the limit"},
-    {"frame_graph", 0, "1 = show a graph of the last frames' times in the bottom-left corner (dark: the game's own code)"},
-    {"frametime_log", 0, "log every frame slower than this many ms to nsmbw_log.txt, with where the time went (0 = only the first 400 over 18 ms)"},
     /* updates (rt_update.c) */
     {"discord_presence", 1, "1 = show what you're playing on your Discord profile (when the Discord app is running), 0 = off"},
     {"update_check", 1, "1 = look for a new version of the game at start (and download it), 0 = never"},
@@ -990,32 +985,8 @@ static void setup_low_memory(void) {
     rt_log("boot", "FST at %08X (%u bytes), bi2 at %08X", fst_addr, fst_max, bi2_addr);
 }
 
-/* the CPU, in the log (performance reports: the game thread's speed is mostly the CPU's) */
-#include <cpuid.h>
-#ifndef _WIN32
-#include <unistd.h>
-#endif
-static void log_cpu(void) {
-    unsigned r[12] = {0}, a, b, c, d; char brand[49] = "";
-    if (__get_cpuid(0x80000000u, &a, &b, &c, &d) && a >= 0x80000004u) {
-        for (unsigned i = 0; i < 3; i++) __get_cpuid(0x80000002u + i, &r[i * 4], &r[i * 4 + 1], &r[i * 4 + 2], &r[i * 4 + 3]);
-        memcpy(brand, r, 48); brand[48] = 0;
-    }
-    const char *s = brand; while (*s == ' ') s++;
-    int avx2 = 0;
-    if (__get_cpuid_max(0, NULL) >= 7) { __cpuid_count(7, 0, a, b, c, d); avx2 = (b >> 5) & 1; }
-#ifdef _WIN32
-    SYSTEM_INFO si; GetSystemInfo(&si); int ncpu = (int)si.dwNumberOfProcessors;
-    SYSTEM_POWER_STATUS ps; const char *pw = "";
-    if (GetSystemPowerStatus(&ps)) pw = ps.ACLineStatus == 0 ? ", on battery" : ps.ACLineStatus == 1 ? ", plugged in" : "";
-#else
-    int ncpu = (int)sysconf(_SC_NPROCESSORS_ONLN); const char *pw = "";
-#endif
-    rt_log("boot", "CPU: %s (%d logical processors%s%s)", *s ? s : "unknown", ncpu, avx2 ? ", AVX2" : ", no AVX2", pw);
-}
 static void guest_boot(void *arg) {
     (void)arg;
-    log_cpu();
     ppc_context *ctx = &main_thread.ctx;
     ctx->msr = 0x00002032;                 /* FP, IR, DR, RI */
     ctx->r[1] = 0x816FFFF0;

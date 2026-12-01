@@ -260,8 +260,7 @@ void hle_fn_80154F60(ppc_context *ctx, uint8_t *base) {
    RT_TEST_POS's directed warp also lets the camera catch up, but only until the real goal demo
    starts (or a bounded 1200-frame test window expires); ordinary gameplay is never affected. */
 static int test_limit_hold(uint32_t p) {
-    static const char *tp; static int tp_init; if (!tp_init) { tp_init = 1; tp = getenv("RT_TEST_POS"); }
-    if (!tp) return 0;
+    const char *tp = getenv("RT_TEST_POS");
     unsigned long long frame; float x, y;
     return tp && sscanf(tp, "%llu,%f,%f", &frame, &x, &y) == 3 &&
            g_frames_presented >= frame && g_frames_presented <= frame + 1200 && !R8(p + 0x1460);
@@ -1379,31 +1378,4 @@ void menu_draw(void) {
         gtext_centered(x + 14 + bw / 2, by, 26, "Cancel", with_alpha(0xFFFFFFFFu, a));
         gtext_centered(x + w - 14 - bw / 2, by, needs_restart() ? 23 : 26, save, with_alpha(needs_restart() ? gold : 0xFFFFFFFFu, a));
     }
-}
-
-/* settings.ini frame_graph = 1 (or RT_FRAMEGRAPH=1): the last 256 frames' times as bars in the
-   bottom-left corner (rt_gxrender.c's frametime_tick, #71): green under 17 ms, yellow under
-   34 ms, red above; the darker part of each bar is the game's own code, the rest drawing /
-   presenting. Lines at 16.7 and 33.3 ms. */
-void menu_frame_graph(void) {
-    static int on = -1;
-    if (on < 0) { const char *e = getenv("RT_FRAMEGRAPH"); on = e ? *e == '1' : rt_setting("frame_graph", 0) == 1; }
-    if (!on) return;
-    extern float g_ft_hist[256], g_ft_game_hist[256]; extern uint32_t g_ft_pos;
-    const float x0 = 8, y0 = 470, h = 90, px_per_ms = h / 50.0f, bw = 1.0f;
-    ui_rect(x0 - 2, y0 - h - 2, 256 * bw + 4, h + 4, 0x000000A0u);
-    ui_rect(x0, y0 - 16.7f * px_per_ms, 256 * bw, 1, 0x40FF40C0u);
-    ui_rect(x0, y0 - 33.3f * px_per_ms, 256 * bw, 1, 0xFFC040C0u);
-    for (int i = 0; i < 256; i++) {
-        uint32_t k = (g_ft_pos + (uint32_t)i) & 255;
-        float ms = g_ft_hist[k], g = g_ft_game_hist[k];
-        if (ms <= 0) continue;
-        if (ms > 50) ms = 50; if (g > ms) g = ms;
-        uint32_t c = ms < 17.2f ? 0x40E040FFu : ms < 34 ? 0xF0D040FFu : 0xF04040FFu;
-        uint32_t cg = ms < 17.2f ? 0x208020FFu : ms < 34 ? 0x907820FFu : 0x902020FFu;
-        ui_rect(x0 + i * bw, y0 - ms * px_per_ms, bw, (ms - g) * px_per_ms, c);
-        ui_rect(x0 + i * bw, y0 - g * px_per_ms, bw, g * px_per_ms, cg);
-    }
-    {   uint32_t k = (g_ft_pos - 1) & 255; char t[48]; snprintf(t, sizeof t, "%.1f ms", g_ft_hist[k]);
-        gtext(x0 + 4, y0 - h + 2, 14, t, 0xFFFFFFFFu); }
 }

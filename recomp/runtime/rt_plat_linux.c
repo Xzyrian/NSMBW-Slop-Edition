@@ -89,10 +89,8 @@ static void on_segv(int sig) {
 /* NSMBW_PROFILE=1: SIGPROF sampler (1 kHz of CPU time); leaf addresses -> nsmbw_profile.txt on exit */
 #define LPROF_N 65536
 static uintptr_t lprof_pc[LPROF_N]; static uint32_t lprof_cnt[LPROF_N]; static uint64_t lprof_samples;
-static int prof_scene = -1;                     /* NSMBW_PROFILE_SCENE=n: only samples while scene n runs */
 static void prof_sig(int sig, siginfo_t *si, void *uc) {
     (void)sig; (void)si;
-    if (prof_scene >= 0 && (int)R16(0x80428732u) != prof_scene) return;
     uintptr_t pc = (uintptr_t)((ucontext_t *)uc)->uc_mcontext.gregs[REG_RIP];
     uint32_t h = (uint32_t)(pc * 2654435761u) & (LPROF_N - 1);
     for (int k = 0; k < 64; k++) { uint32_t i = (h + k) & (LPROF_N - 1);
@@ -104,16 +102,12 @@ static void prof_write(void) {
     char p[1200]; snprintf(p, sizeof p, "%s/nsmbw_profile.txt", g_root);
     FILE *f = fopen(p, "w"); if (!f) return;
     fprintf(f, "# samples %llu\n", (unsigned long long)lprof_samples);
-    for (int i = 0; i < LPROF_N; i++) if (lprof_cnt[i] >= 1) fprintf(f, "%u %lX 0 0\n", lprof_cnt[i], (unsigned long)lprof_pc[i]);
-    {   /* the process's mappings, so samples in shared libraries (libc, libm) can be named */
-        FILE *m = fopen("/proc/self/maps", "r"); char line[512];
-        if (m) { while (fgets(line, sizeof line, m)) if (strstr(line, " r-xp ")) fprintf(f, "#map %s", line); fclose(m); } }
+    for (int i = 0; i < LPROF_N; i++) if (lprof_cnt[i] >= 2) fprintf(f, "%u %lX 0 0\n", lprof_cnt[i], (unsigned long)lprof_pc[i]);
     fclose(f);
 }
 static void prof_term(int sig) { (void)sig; prof_write(); _exit(0); }
 static void prof_start(void) {
     const char *e = getenv("NSMBW_PROFILE"); if (!e || *e != '1') return;
-    { const char *s = getenv("NSMBW_PROFILE_SCENE"); if (s) prof_scene = atoi(s); }
     struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = prof_sig; sa.sa_flags = SA_SIGINFO | SA_RESTART;
     sigaction(SIGPROF, &sa, NULL);
     signal(SIGTERM, prof_term); signal(SIGINT, prof_term);
@@ -200,7 +194,6 @@ uint32_t plat_buttons(void) {
 /* ------------------------------------------------------------------ OpenGL context (EGL, headless)
  * Surfaceless EGL context for testing the GL renderer without a display (Mesa llvmpipe works). */
 static void *(*p_eglGetProcAddress)(const char *);
-static void *egl_d, *egl_cfg; static void *(*egl_create)(void *, void *, void *, const int *); static unsigned (*egl_make)(void *, void *, void *, void *);
 void *plat_gl_proc(const char *name) { return p_eglGetProcAddress ? p_eglGetProcAddress(name) : NULL; }
 int plat_gl_create(void) {
     void *h = dlopen("libEGL.so.1", RTLD_NOW);
@@ -221,21 +214,7 @@ int plat_gl_create(void) {
     const int attr[] = {0x3098, 3, 0x30FB, 3, 0x30FD, 1, 0x3038};
     void *c = create(d, n ? cfg : NULL, NULL, attr);
     if (!c || !make(d, NULL, NULL, c)) return 0;
-    egl_d = d; egl_cfg = n ? cfg : NULL; egl_create = create; egl_make = make;
     return 1;
-}
-/* a second context for the shader precompiler's thread (rt_gxgl.inc) */
-void *plat_gl_worker_create(void) {
-    if (!egl_d) return NULL;
-    const int attr[] = {0x3098, 3, 0x30FB, 3, 0x30FD, 1, 0x3038};
-    return egl_create(egl_d, egl_cfg, NULL, attr);
-}
-int plat_gl_worker_bind(void *h) { return h && egl_make(egl_d, NULL, NULL, h); }
-typedef struct { void (*fn)(void *); void *arg; } thread_start_t;
-static void *thread_tramp(void *p) { thread_start_t t = *(thread_start_t *)p; free(p); t.fn(t.arg); return NULL; }
-void plat_thread_start(void (*fn)(void *), void *arg) {
-    thread_start_t *t = malloc(sizeof *t); t->fn = fn; t->arg = arg;
-    pthread_t th; if (!pthread_create(&th, NULL, thread_tramp, t)) pthread_detach(th); else free(t);
 }
 
 /* audio: RT_AUDIO_WAV=path writes the output to a WAV file (for testing) */
