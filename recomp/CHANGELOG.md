@@ -6,6 +6,30 @@ without re-deriving it.
 
 ---
 
+## 2026-12-01 (203) - Claude (cloud): merged into main; Windows profiles with function names (#71)
+
+- **Merged** perf/cloud-optimization (196-202) into main (main had 193-194: more players, stages
+  1-2). Conflicts: this file (both kept), rt_dummies.c (main's RT_TRACE_EXTRA check kept, its
+  getenv now looked up once - it ran at every poll point - then the 2 ms socket throttle).
+  Cloud check of the merged tree: builds, 1-1 runs, GL with gpu_vertex = 1 runs.
+- **The 5850U log (0.1.73, before 196-202 were in a release)**: stage 30-35 fps, world map 20
+  fps. Stage frames: game code 20-25 ms + draws 5-8 ms (vertex work 3-6); world map: ~12,000
+  draws a frame, vertex work 15 ms, game code ~26 ms. The game thread barely sleeps ("slept
+  0.05 ms a frame"): it is busy the whole time. The user saw <15% CPU and <10% GPU use: one
+  busy thread on a 16-thread CPU is ~6%; the game is one Wii CPU core, recompiled - its work
+  can't spread over threads. Why that work is 5-6x the cloud's Xeon core's isn't known yet.
+- **profiler = 1** (settings.ini; NSMBW_PROFILE=1 as before): the Windows sampler on without an
+  environment variable. Each sample now also records the scene (3 world map, 5 stage, ...).
+- **build.py**: links with -g (lld writes nsmbw.pdb: the game code's function names) and gives
+  the hand-written code (runtime, ports) line tables (-gline-tables-only; flags recorded in
+  out/objwin/.flags - a change rebuilds those objects once). The exe and nsmbw.pdb are kept in
+  out/symbols/ (not shipped).
+- **tools/profile_win.py** <nsmbw_profile.txt> [out/symbols/nsmbw.exe] [--scene N]: functions
+  by share of samples (time in Windows / GL driver DLLs counted at the caller), their callers,
+  the share per scene. Uses llvm-symbolizer (reads the PDB; it must be the profiled build).
+
+---
+
 ## 2026-12-01 (202) - Claude (cloud, branch perf/cloud-optimization): GPU vertex path (settings.ini gpu_vertex = 1)
 
 User: move the vertex math to the GPU (the Ryzen 7 PRO 5850U spent 15-20 ms a frame on it; its

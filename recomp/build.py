@@ -86,7 +86,10 @@ def generate():
 
 
 def compile_one(src, obj):
-    r = subprocess.run(ZCC + FLAGS + ['-c', src, '-o', obj], cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    # (the hand-written code gets line tables: nsmbw.pdb names its functions in profiles -
+    # tools/profile_win.py; the generated game code has its function names from the link alone)
+    extra = ['-gline-tables-only'] if not os.path.basename(src).startswith(('recomp_', 'smb3_b', 'smw_b')) else []
+    r = subprocess.run(ZCC + FLAGS + extra + ['-c', src, '-o', obj], cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if r.returncode:
         if os.path.exists(obj): os.remove(obj)
         return src, r.stderr[-3000:]
@@ -312,6 +315,11 @@ def main():
     if r.returncode: fail('SMW: tools/build_smw.py failed')
     if a.clean and os.path.isdir(OBJ): shutil.rmtree(OBJ)
     os.makedirs(OBJ, exist_ok=True)
+    stamp, want = os.path.join(OBJ, '.flags'), ' '.join(FLAGS) + ' | runtime: -gline-tables-only'
+    if not os.path.exists(stamp) or open(stamp).read() != want:   # (compile flags changed: the hand-written code again)
+        for f in os.listdir(OBJ):
+            if f.endswith('.o') and not f.startswith(('recomp_', 'smb3_b', 'smw_b')): os.remove(os.path.join(OBJ, f))
+        open(stamp, 'w').write(want)
     sys.path.insert(0, os.path.join(ROOT, 'tools'))
     import version_header                                         # out/rt_version.h: VERSION, update server + key
     ver = version_header.write()
@@ -337,11 +345,17 @@ def main():
     exe = os.path.join(tmp, 'nsmbw.exe')
     objs = sorted(os.path.join(OBJ, f) for f in os.listdir(OBJ)
                   if f.endswith('.c.o') or (f.endswith('.o') and f[:-2] in RUNTIME + SMB3 + smb3_generated() + SMW + smw_generated() + ['smb1_rom']))   # (not objects of runtime files that were removed)
-    r = subprocess.run(ZCC + objs + ['runtime/nsmbw.rc', '-o', exe, '-luser32', '-lgdi32', '-lwinmm', '-lws2_32', '-lwinhttp', '-Wl,--stack,67108864',
+    r = subprocess.run(ZCC + objs + ['runtime/nsmbw.rc', '-o', exe, '-g', '-luser32', '-lgdi32', '-lwinmm', '-lws2_32', '-lwinhttp', '-Wl,--stack,67108864',
                         # fixed load address, no ASLR: save states hold code addresses (rt_state.c)
                         '-Wl,--image-base,0x140000000', '-Wl,--no-dynamicbase'],
                        cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if r.returncode: fail('link:\n' + r.stderr[-3000:])
+    # the exe + its symbols kept for profiles (settings.ini profiler = 1 -> game\nsmbw_profile.txt;
+    # tools/profile_win.py names the functions): out\symbols\nsmbw.exe / nsmbw.pdb
+    pdb = os.path.join(tmp, 'nsmbw.pdb')
+    if os.path.exists(pdb):
+        sd = os.path.join(ROOT, 'out', 'symbols'); os.makedirs(sd, exist_ok=True)
+        write_over(exe, os.path.join(sd, 'nsmbw.exe')); write_over(pdb, os.path.join(sd, 'nsmbw.pdb'))
     smb3_sound(exe)
     dum = build_dummies(tmp)
     if a.no_deploy:
