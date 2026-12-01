@@ -138,10 +138,16 @@ void dummies_poll(void) {
 #ifndef _WIN32
     { void rt_watch_rearm(void); rt_watch_rearm(); }               /* (RT_WATCH, tests: rt_plat_linux.c) */
 #endif
-    if (getenv("RT_TRACE_EXTRA")) {                                   /* (players 9+: the character table, when it changes) */
+    static int trace_extra = -1; if (trace_extra < 0) trace_extra = getenv("RT_TRACE_EXTRA") != NULL;   /* (looked up once: every poll point) */
+    if (trace_extra) {                                                /* (players 9+: the character table, when it changes) */
         static uint32_t last[33]; uint32_t cur[33]; for (int i = 0; i < 33; i++) cur[i] = R32(GROW_daPyMng_mPlayerType + 4 * (uint32_t)i);
         if (memcmp(cur, last, sizeof cur)) { char b[260]; int k = 0; for (int i = 0; i < 33; i++) k += snprintf(b + k, sizeof b - k, " %u", cur[i]); rt_log("players", "types now (frame %llu):%s", (unsigned long long)g_frames_presented, b); memcpy(last, cur, sizeof cur); }
     }
+    /* (called at every poll point - tens of thousands of times a second: the socket is read at
+       most every 2 ms, a system call each time otherwise; the tool sends every 0.5 s) */
+    static uint64_t last_ns; uint64_t now_ns = rt_now_ns();
+    if (now_ns - last_ns < 2000000ull) return;
+    last_ns = now_ns;
     open_port();
     if (dsk == DBAD) return;
     for (int k = 0; k < 32; k++) {

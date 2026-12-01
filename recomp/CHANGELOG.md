@@ -6,6 +6,259 @@ without re-deriving it.
 
 ---
 
+## 2026-12-01 (203) - Claude (cloud): merged into main; Windows profiles with function names (#71)
+
+- **Merged** perf/cloud-optimization (196-202) into main (main had 193-194: more players, stages
+  1-2). Conflicts: this file (both kept), rt_dummies.c (main's RT_TRACE_EXTRA check kept, its
+  getenv now looked up once - it ran at every poll point - then the 2 ms socket throttle).
+  Cloud check of the merged tree: builds, 1-1 runs, GL with gpu_vertex = 1 runs.
+- **The 5850U log (0.1.73, before 196-202 were in a release)**: stage 30-35 fps, world map 20
+  fps. Stage frames: game code 20-25 ms + draws 5-8 ms (vertex work 3-6); world map: ~12,000
+  draws a frame, vertex work 15 ms, game code ~26 ms. The game thread barely sleeps ("slept
+  0.05 ms a frame"): it is busy the whole time. The user saw <15% CPU and <10% GPU use: one
+  busy thread on a 16-thread CPU is ~6%; the game is one Wii CPU core, recompiled - its work
+  can't spread over threads. Why that work is 5-6x the cloud's Xeon core's isn't known yet.
+- **profiler = 1** (settings.ini; NSMBW_PROFILE=1 as before): the Windows sampler on without an
+  environment variable. Each sample now also records the scene (3 world map, 5 stage, ...).
+- **build.py**: links with -g (lld writes nsmbw.pdb: the game code's function names) and gives
+  the hand-written code (runtime, ports) line tables (-gline-tables-only; flags recorded in
+  out/objwin/.flags - a change rebuilds those objects once). The exe and nsmbw.pdb are kept in
+  out/symbols/ (not shipped).
+- **tools/profile_win.py** <nsmbw_profile.txt> [out/symbols/nsmbw.exe] [--scene N]: functions
+  by share of samples (time in Windows / GL driver DLLs counted at the caller), their callers,
+  the share per scene. Uses llvm-symbolizer (reads the PDB; it must be the profiled build).
+
+---
+
+## 2026-12-01 (202) - Claude (cloud, branch perf/cloud-optimization): GPU vertex path (settings.ini gpu_vertex = 1)
+
+User: move the vertex math to the GPU (the Ryzen 7 PRO 5850U spent 15-20 ms a frame on it; its
+Radeon iGPU draws the game).
+- **VSG** (rt_gxgl.inc): a vertex shader doing what xform_batch does after decoding - position
+  matrix (per-vertex index or the default), projection, GX viewport -> GL clip space, the eye
+  normal, both color channels' lighting (material / ambient sources, up to 8 lights, diffuse
+  functions, spot / specular attenuation), texgen (regular matrices with 2x4 / 3x4, color
+  texgen, emboss pass-through), dual-tex post matrices with normalization; lit colors truncated
+  to 0..255 like the CPU path's bytes.
+- **Per vertex** (gvx_vertices, rt_gxrender.c; 48 + 12 x texgens bytes): the decoded position,
+  both colors, normal, the matrix indices (position + 8 texgens) and record number, and each
+  texgen's source (row / form chosen on the CPU, as before). Decoding stays on the CPU.
+- **Per XF state** a 204-vec4 record (gvx_record): projection, viewport, lighting and texgen
+  setup, XF matrices (0x000-0x0FF), normal matrices (0x400-0x45F), post matrices (0x500-0x5FF),
+  lights. One per change of g_xf_gen / the scissor offset within a batch (~4% of draws in 1-1:
+  most draws share it), in a texture buffer (RGBA32F, unit 15) uploaded with the batch, so
+  batching works as before. Up to 256 records a batch (or what GL_MAX_TEXTURE_BUFFER_SIZE allows).
+- Batches are per path (glstate.gvx, its own vertex array object); each TEV program has a VSG
+  variant (glprog.gvx / alt), compiled when first needed and cached like the others; the shader
+  precompiler (201) builds the variant in use. Texgens with binormal / tangent sources: the CPU
+  path, per draw. If VSG doesn't link on a driver: logged, the CPU path from then on.
+- settings.ini `gpu_vertex` (off by default until checked on Windows; RT_GPU_VERTEX=0/1). The
+  perf report says what share of draws took it.
+Checked in the cloud (Mesa llvmpipe, 1x): CPU path vs GPU path, frames every 60-90 compared -
+1-1 (2,460 frames), title demos, world 8's map: identical but for scattered single pixels on
+the 3D map (triangle edges: the GPU's float math) and the character-select highlight (animated
+by the clock: differs between any two runs). 100% of draws took the GPU path. CPU time for
+vertices in 1-1 (frames 600-1800, every draw timed): 1.52 -> 0.61 ms (what's left: decoding).
+
+---
+
+## 2026-12-01 (201) - Claude (cloud, branch perf/cloud-optimization): shaders compiled up front; CPU check in the log (#71)
+
+User: compile the shaders up front (the slow PC: Ryzen 7 PRO 5850U, its Radeon iGPU's driver took
+up to a second per new shader).
+- **game/shaderkeys.bin**: every TEV configuration the GL renderer makes a program for is appended
+  (the key, 296 bytes; "NSKEYS01" + the key size; another size = started over).
+- **Precompile** (rt_gxgl.inc shader_precompile_start, at the end of gl_init): the keys of
+  shaderkeys.bin and of a shipped **shaderkeys_base.bin** whose programs aren't in
+  shadercache.bin are compiled on a background thread (low priority) with its own GL context
+  (plat_gl_worker_create / plat_gl_worker_bind: Windows a hidden window made on the main thread
+  with the game's pixel format, Linux a second EGL context; nothing shared). Each program goes into
+  shadercache.bin as a binary; when the game first needs it, it's loaded from there instead of
+  compiled while the frame waits. The game compiling one itself meanwhile is fine (pcache_put
+  keeps the first; pcache / the file under a lock now). The fragment shader source comes from
+  tev_fs_source (split out of gl_program; depends on the key only). Needs the binary cache
+  (GL_ARB_get_program_binary); RT_NOPRECOMPILE=1: off. Log: how many are known / shipped / cached /
+  to compile, and when the thread is done.
+- **recomp/shaderkeys_base.bin**: 178 configurations from cloud runs (1-1, 4-1, 2-3, 6-4, 8-1,
+  title demos, world map; build.py deploys it to game/). Grows from the users' shaderkeys.bin.
+- Cloud check: shadercache.bin deleted, only the shipped list: 178 known, 121 compiled in the
+  background (57 were the same shader as another key), the game compiled none on the spot.
+- **CPU check**: the 10 s `[frametime]` lines end with "CPU check X ms (first Y)": a fixed piece of
+  work (~0.6 ms on the cloud's Xeon), timed. If it grows, the CPU is being slowed down (battery
+  saver, power plan, heat). The 5850U should be faster than the cloud's core, not 4-6x slower as
+  its log showed - this tells which.
+
+---
+
+## 2026-12-01 (200) - Claude (cloud, branch perf/cloud-optimization): a slow PC's log; CPU in the log; cheaper vertex setup
+
+The user's second log (#71): another PC, AMD Radeon integrated graphics (driver 23.19), render
+scale 1, build 0.1.71, ~20 fps in play. What it shows:
+- **The CPU is the limit.** In levels the game's own code took 20-25 ms a frame (the cloud's
+  2.3 GHz Xeon core: ~3.8 ms) and the CPU vertex work 3-20 ms (12,000-draw frames: 15-20 ms;
+  the cloud: ~3 ms for 8,000) - this CPU is ~4-6x slower than the cloud's core. With vsync, a
+  frame that needs 20 ms waits for 33 ms, one that needs 35 waits for 50: the frame times are
+  almost all 33.3 / 50.0 / 66.7 ms.
+- **First-time shader compiles are far slower on this driver**: 183 ms, 259 ms, 1,031 ms (one
+  frame) - the 4080 took 22-71 ms. The cache had 76 programs: an early session.
+- 6 frames of 0.8-2 s counted as "game" in scenes 3 / 8 (the world map) with normal draws: not
+  explained by this log (0.1.71 has no swap / window-message split or CPU line). The audio fell
+  to 25,196 samples/s around them.
+Changes:
+- The log's first lines name the CPU, its logical processors, AVX2, and (Windows) battery or
+  plugged in (rt_core.c log_cpu).
+- Vertex work (xform_batch): the per-draw plan is reused while no vertex-format / XF load came
+  since (g_xf_gen, rt_gx.c, bumped by CP 0x50-0x90 loads, XF loads, indexed XF loads, a GX reset
+  and a save-state load); lighting's register reads moved into the plan (light_channel_p: the
+  same expressions per vertex); the eye-space normal is only worked out when a lit channel reads
+  it; texgen matrices / post-matrices are copied only when used. CPU vertex time in 1-1
+  (RT_NULL_XFORM=1, frames 2400-6000): 2.99 -> 2.54 ms. RT_XFORM_CHECK=1 (new: runs both paths,
+  compares every vertex): 56 million vertices (55 million lit), none differ. Memory hash: same.
+- RT_NULL_XFORM=1 (testing): the null renderer runs the GL renderer's vertex work and times it.
+What's left in xform_batch is mostly the normalizations (sqrt + divides) of the normal and of
+dual-texgen results: a vertex-at-a-time path can't avoid them; doing 8 vertices at once (AVX,
+identical per lane) or moving the transform to the vertex shader would be the next step.
+
+---
+
+## 2026-12-01 (199) - Claude (cloud, branch perf/cloud-optimization): first hitch log from the user's PC (#71)
+
+The user's log (Windows, RTX 4080, render_scale 3, frametime_log = 20, frame_graph = 1, ~19
+minutes, 159 slow frames). In play the frames were steady: p99 17.2-17.7 ms in most 10 s windows
+(paced to the 60 Hz display; the 17-18 ms frames are the display's timing, not work). The slow
+frames:
+- **Level enter / exit** (the spikes the user saw on the graph): most of the 33 / 50 / 66 / 83 ms
+  frames - whole multiples of 16.7 ms, with ~0 draws, in scenes 3 / 5 / 10 around scene changes:
+  the game itself drawing nothing for a few frames while it loads (as on the Wii). Not a problem.
+- **Shader compiles**: 4 frames, 22-71 ms (frames 453, 1471, 28187, 51638), each a TEV
+  configuration seen for the first time ever (shadercache.bin grew during the session). Next
+  time they come from the cache.
+- **Present**: 2 frames (216 ms, 40 ms) spent in "present" - SwapBuffers or the window's
+  messages (moving / resizing the window, or focus changes, block in the message loop).
+- 2 frames of 100-125 ms "game" in scene 5 with no draws: loading.
+
+To tell these apart next time, the log now says:
+- Each TEV program: "compiled in X ms" (new, saved for next time) or, when it took over 2 ms,
+  "loaded from shadercache.bin in X ms"; the slow-frame line counts both ("shader compile X: N
+  new, M from the cache").
+- Windows: "present X (swap Y, window messages Z)" - SwapBuffers vs the message loop.
+- Draw time: with frametime_log or frame_graph on, every draw is timed again (197's 1-in-16
+  sampling could put a slow draw's time on the frame 16 times: seen in the cloud as "draws"
+  longer than the frame). Off: still sampled, and GL batch submits (timed where they happen) are
+  now counted in full like decodes and compiles.
+
+Not done (a decision for the user): compiling every known TEV configuration before play (a list
+of keys shipped with the game, compiled at boot or behind a loading screen) would remove the
+first-time compile hitches on new PCs and after driver updates; the binary cache only helps
+from the second time on.
+
+---
+
+## 2026-11-30 (198) - Claude (cloud, branch perf/cloud-optimization): GPU read-backs in the frame-time log
+
+Looking for hitch sources in the GL renderer (the cloud has Mesa's llvmpipe through EGL - the
+Linux build already used it; `RENDER=gl SCALE=1` in tools/cloud/bench.sh): each glReadPixels makes
+the CPU wait until the GPU has finished everything queued, so a read-back mid-frame is a likely
+hitch on a real GPU.
+- `g_gl_readbacks` counts them; the frame-time log's slow-frame lines say how many each frame had
+  ("efb copies X (GPU read-backs N)"). On Windows (the picture shown straight from the GPU) a
+  normal frame has none.
+- The one read-back path in normal play: an EFB copy into a texture at another stride (animated
+  tiles copied into the tileset) when the tileset isn't on the GPU yet. Logged (the first 12;
+  RT_READBACK_LOG=1 all). Seen in the cloud: 6 of them (32x32 RGB5A3 into the 1024-wide tileset)
+  in one frame at each level start (frames 665 and 1960 of x_mixed in 1-1), none during play -
+  so a short stall when a level starts, not during play. Left as it is.
+llvmpipe itself is too slow to say anything about the GPU side (most of its time is its own
+rasterizing); the CPU side of GL drawing (gl_draw: batching, vertex transform) was ~2% there.
+Also: NSMBW_PROFILE_SCENE=n (Linux profiler) samples only while scene n runs. The 250-330 ms
+frames seen in a paced SMB3 run are scene changes (scene 7 / 10, the screen faded out); in the
+unpaced benchmark scene 7 takes little CPU, so most of that is the game waiting, not computing.
+In 1-1's scene 7 the top item is fn_801A3880 (25%), the same 3D-sound function as in play - a
+native version would have to replay its stack stores and poll points exactly (the hashes include
+both), so it's left for now.
+
+---
+
+## 2026-11-30 (197) - Claude (cloud, branch perf/cloud-optimization): performance, part 2 - draw timing, FIFO writes, EFB copy encoder
+
+Following 196, same benchmark (tools/cloud/bench.sh, input a, frames 3000-12000 compared):
+- **Clock reads per draw**: gx_render_draw read the clock before and after every draw (~8,000 a
+  frame in 1-1), and gl_draw twice more around the vertex transform: ~4% of the frame. Now every
+  16th draw is timed and counted 16 times (g_time_this_draw); texture decodes and shader compiles
+  in the others are still added in full, so the frame-time log's "draws" still holds them.
+  (Found by counting rt_now_ns's callers: 62 million calls from gx_render_draw in 60 s.)
+- **gx_fifo_write**: a 4-byte write (the usual) is one byte-swapped store, not a byte loop; the
+  RT_FIFO_DUMP check marked unlikely.
+- **EFB -> texture on the CPU** (software renderer, null renderer in deterministic runs, GL copies
+  that must land in RAM at another stride): encode_copy does a whole copy a format at a time, the
+  block arithmetic by shifts; write_tex_texel did each texel with divisions and the format switch
+  (it stays for the HD texture path in rt_gxgl.inc). Checked byte for byte against write_tex_texel:
+  all 13 formats x half / full x intensity, random sizes and strides (384 cases, none differ).
+  EFB copies 1.75 -> 0.64 ms a frame in the benchmark.
+Tried and dropped: `restrict` on the recompiled functions' ctx (so stores through base can't
+alias the registers) - no measurable gain at -O2.
+
+Since the start of 196 (frames 3000-12000 of input a): frame 7.63 -> 4.68 ms, game code 5.68 ->
+3.84 ms. A/B: the memory hash is identical to 196's baseline on every field compared (14,962).
+
+---
+
+## 2026-11-30 (196) - Claude (cloud, branch perf/cloud-optimization): performance - game-thread costs, frame-time log and graph (#71)
+
+User: optimize the game, make tools, run tests. (Numbers 193-195 are taken on main / claude/issue-49 /
+claude/issue-78 / claude/issue-77; #78 is done on claude/issue-78, so not here.)
+
+Measured in the cloud (Linux, 2-core 2.3 GHz Xeon) with the Windows build's flags (-O2
+-march=x86_64_v3), deterministic + unpaced + null renderer (tools/cloud/bench.sh), input a (1-1
+played), profiled with NSMBW_PROFILE=1 (tools/cloud/prof.py now names samples in libc / libm too).
+What the game thread spent its time on that wasn't the game:
+- **recvfrom at every poll point** (~130,000 a second unpaced, ~50,000 at 60 fps): dummies_poll
+  (CHANGELOG 190) read its UDP socket from remotes_update, which runs at every poll point. Now at
+  most every 2 ms (the tool sends every 0.5 s). A system call each time - on Windows, Winsock's
+  is slower than Linux's, so this was likely worse there.
+- **getenv at every poll point / many times a frame**: rt_wiimote.c (RT_WUD_DEBUG, every poll),
+  rt_aspect.c's getPlayer hook and rt_menu.c's test_limit_hold (RT_TEST_POS, every getPlayer /
+  camera call). Looked up once now.
+- **ldexp in every paired-single load / store** (ppc_context.h psq_dequant / psq_quant): computed
+  even for plain floats (GQR type 0, the usual case). Floats skip it; the scale is built from the
+  exponent bits (exact: checked against ldexp for all 64 scales). Header change: everything
+  recompiles once.
+- **GM_FN's prologue lookup** (gm_prologue.c, generated by tools/gm_prologues.py): a binary search
+  over 5,546 entries on every native call; a direct-mapped cache in front of it.
+- **GX FIFO re-parsing**: a large draw arrives in many 32-byte write-gather writes, and each write
+  re-parsed the pending command's header (and its vertex size). parse() now remembers the size of
+  the incomplete command (parse_wait) and the FIFO waits for it; executed at the same write as
+  before (the A/B hashes are identical).
+- (tests only) the null renderer encoded every EFB->texture copy on the CPU: skipped now, except
+  in deterministic runs (their memory hash includes part of what the copies write: skipping
+  changed the hashes from field 3099 on, so it stays off there).
+Result, game code per frame (the [perf] "game code/idle" column): 5.3 ms -> 4.2 ms (-21%) in
+deterministic mode; outside it (the null renderer's copies skipped) the frame went 8.0 -> 5.4 ms.
+A/B: input a, 24,324 fields, memory hash identical on every field (base_h vs new_h2).
+
+Frame times (#71's proposal):
+- rt_gxrender.c frametime_tick (replaces the old "slow frame" log): each presented frame's wall time
+  split into game / draws (texture decode, shader compile) / EFB copies / present / audio / disc /
+  slept, with the scene and SMB3 / SMW. Frames over 18 ms: the first 400 (as before); with
+  `frametime_log = N` in settings.ini (or RT_FRAMETIME=N) every frame over N ms. Every 10 s a
+  `[frametime]` line: average, 99th percentile, worst, frames over 17 / 33 ms.
+- `frame_graph = 1` (or RT_FRAMEGRAPH=1): the last 256 frames as bars in the bottom-left corner
+  (rt_menu.c menu_frame_graph, drawn after the menus by rt_gxgl.inc): green / yellow / red at
+  17 / 34 ms, the darker part the game's own code. GL only (not drawn by the software renderer).
+  Not yet seen on a screen (no GL in the cloud): to check on Windows.
+- Both settings are in settings.ini's list (rt_core.c), off by default.
+
+Tools (tools/cloud/README.md): bench.sh (timings / A/B hashes), prof.py, callers_shim.c (who calls
+getenv / recvfrom: LD_PRELOAD). The Linux profiler writes every sampled address (not only those
+with 2+ samples) and the process's mappings.
+
+Left in the profile (input a): fn_801A3880 (3D sound position / volume, guest code, 7%), the
+prologue replay itself (5%), rt_now_ns (5% - the perf counters' calls per draw), the FIFO parse
+(6%). The software renderer's EFB->texture encoder (write_tex_texel, per texel with divisions) is
+the biggest cost when there's no GL 3.3.
+
+---
+
 ## 2026-11-30 (194) - Claude (instance 2): more players, stage 2 - characters for players 9-32
 
 docs/MORE_PLAYERS.md. Players 9-32 get character identities of their own, so their lives, coins and
