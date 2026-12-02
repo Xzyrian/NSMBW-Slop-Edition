@@ -6,6 +6,18 @@ without re-deriving it.
 
 ---
 
+## 2026-12-02 - Claude: one Windows build script
+
+build_windows.bat now does what the one-off `_claude_update_build_run.bat` (outside the repo, in
+the project folder) did as well: `git pull --ff-only` first (a failed pull - local changes,
+another branch, offline - only warns, and the code that is there is built), then the version
+prompt, build and publish offer as before, then "Start the game now" (Y after 10 s; N leaves the
+window). It runs as a copy in %TEMP% (cmd reads a .bat while running it, and the pull may
+rewrite this one). .gitattributes: *.bat checked out with CRLF (cmd's goto/label search can
+miss labels in LF batch files). The old _claude_update_build_run.bat can be deleted.
+
+---
+
 ## 2026-12-02 - Claude: the game code gets the ldexp-free psq at last; runtime names in profiles
 
 **The psq fix never reached the game code.** The laptop's 0.1.91 profile, read against the

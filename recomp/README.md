@@ -71,7 +71,9 @@
 ## Building the game (Windows exe)
 Needs Python 3.8+ (python.org; tick "Add python.exe to PATH") and zig as a Python package
 (`python -m pip install ziglang` - `build_windows.bat` installs it if it's missing).
-- Windows: double-click `build_windows.bat` (or run it in a command prompt).
+- Windows: double-click `build_windows.bat` (or run it in a command prompt). It updates the
+  code first (`git pull --ff-only`; local changes are kept, and it builds what is there if it
+  can't update), asks for the version, builds, offers to publish, then starts the game.
 - Any OS: `python build.py` (`./build_windows.sh` does the same).
 
 It regenerates the C code in `out/` when inputs changed, compiles what changed, links
