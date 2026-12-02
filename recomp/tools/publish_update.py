@@ -48,7 +48,7 @@ ui/
 """
 # never published (the game never writes these from an update either: rt_update.c)
 PROTECTED_DIRS = ('disc/', 'nand/', 'online/', 'update/', 'frames/')
-PROTECTED_FILES = ('settings.ini', 'wiimotes.ini', 'online.ini', 'profiles.json', 'update.ini', 'shadercache.bin',
+PROTECTED_FILES = ('settings.ini', 'wiimotes.ini', 'online.ini', 'profiles.json', 'update.ini', 'shadercache.bin', 'shaderkeys.bin',
                    'nsmbw_log.txt', 'nsmbw_profile.txt', 'profile_samples.txt', 'nsmbw_new.exe')
 
 # ------------------------------------------------------------------ Ed25519 (RFC 8032 section 6)
