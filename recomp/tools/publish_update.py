@@ -43,6 +43,8 @@ orig/
 mod/
 ui/
 !mod/*.zip
+!orig/d_project.bin
+!mod/nsmbw-8p.arc
 """
 # never published (the game never writes these from an update either: rt_update.c)
 PROTECTED_DIRS = ('disc/', 'nand/', 'online/', 'update/', 'frames/')

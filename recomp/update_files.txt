@@ -5,3 +5,5 @@ orig/
 mod/
 ui/
 !mod/*.zip
+!orig/d_project.bin
+!mod/nsmbw-8p.arc
