@@ -39,6 +39,8 @@ LIST_FILE = os.path.join(ROOT, 'update_files.txt')
 DEFAULT_LIST = """# Files players get, relative to the game folder (patterns: * ? and folder/ for everything in it).
 # Lines starting with ! leave files out. Player data and the disc are never published.
 nsmbw.exe
+nsmbw.syms
+shaderkeys_base.bin
 orig/
 mod/
 ui/
