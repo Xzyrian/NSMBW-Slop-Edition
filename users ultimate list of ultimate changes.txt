@@ -1,0 +1,53 @@
+this is a list of miscellaneous, unordered and inconsistently formatted changes that are planned to be implemented into the game after the decompilation reaches 100%
+
+- add yes or no option to update screen for user to refuse or accept updates
+- reformat update screen
+- automate the version numbering in build_windows.bat so it doesn't have to be typed manually
+- fix fading on opening screens in 16:9 (the fading in the 16:9 area is out of sync with the 4:3 area)
+- remove 4:3 mode (it is a problematic implementation) OR define explicitly how 4:3 works in the context of the game, enemy loading, multiplayer games, etc etc
+- add volume control to settings (master volume, as well as individual sfx and music sliders)
+- fix progression on "hold wii remote sideways" screen (currently two "2" presses are required, but only the first makes a sound, maybe the second should make the sound or both? tbd)
+- on exit, disconnect wii remotes before closing the application
+
+gameplay changes:
+- camera in online multiplayer: online players will have their own cameras, local groups will remain within a set camera for that system. e.g. a local set of 2 players in an online lobby will both share the same camera, but a seperate player in the same lobby will have a camera seperate from them. Furthermore, off-screen tracking will be available (maybe optional?) where if multiplayer players are offscreen, a bubble will point to their position at the edge of the players screen. Bubble indicators will only work when players are in the same sub-world, so if a player is in an underground segment, and another is in an overworld segment, they will not have bubbles for each other.
+- cont. camera in online multiplayer (sub-worlds): local groups will be able to enter and exit sub-worlds on their own without effecting the gameplay of other online players. When a player enters into a sub-world, if they have more players in their party who do not make it to the pipe before the transition effect, the extra players will have a puff of smoke animation so they don't simply disappear for other players. Note: we will probably need to track odd edge cases to prevent bugs, a single example: if a player in one local party is carrying a player from another while a local party enters a pipe, a player will disappear, this should be handled (aka the player is dropped/the player no longer carries)
+- flagpole in online multiplayer: in multiplayer when the flagpole is collected, a timer will appear on screen (30 seconds?) and replace the game timer, encouraging users to catch up and grab the goal. when the timer is up the stage will be competed as normal
+
+extra power-ups:
+- SML Super Ball Flower
+- SML2 Magic Carrot
+- SMB3 Super Leaf (+ P-Wing)
+- SMB3 Hammer Suit
+- SMB3 Frog Suit
+- SMB3 Tanooki Suit
+- SMB3 Kuribo Shoe
+- SMW Cape Feather
+- NSMB Blue Shell
+- NSMB Mega Mushroom
+- NSMBU Super Acorn
+- NSMB2 Gold Flower
+- SMG2 Cloud Flower
+- SM3DW Super Bell
+- SM3DW Boomerang Flower
+- SM3DW Crown
+- SMM2 Super Hammer
+- SMBW Bubble Flower
+
+fun game toggles:
+- power-up roulette (scramble the power up pool in all stages, making it possible to get the extra additions in stock NSMBW stages)
+- keep vehicles on the world map to bring to other levels (yoshi, kuribo shoe, etc)
+- character physics (accurate mode, NSMBW mode)
+
+extra characters:
+- implement an updated character selection system to streamline character selection for the massively expanded roster
+- obliterate Buckenbarry and Ala Gold, replacing them with Toad (red) and Toadette
+- all character sets will include Mario, Luigi, Toad and Toadette, with the exception of "extras"
+- all new characters feature unique physics and abilities, with the exception of characters marked with *
+- all new characters are compatible with all power-ups featured in the game
+- all new characters originating from a different game will be implemented based on their origin game's physics engine being ported
+- SMB characters (notable gameplay differences from NSMBW: no sliding, no crouching as small mario, no carrying items/players, no spin jump/air spin, no wall-slide/wall-kick, no ground pound, no flair jumps, no fence climbing (excluded in the flip-panel mushroom house minigame); the most limited gameplay experience), note SMB will take advantage of some SMB2j physics logic, explicitly noted where used
+- SMB3 characters (notable gameplay differences from NSMBW: uses p-meter, 
+- SMW characters
+- SM64 characters
+- Extras characters (Wario*, Waluigi*, Nabbit*, Captain Toad, Mini-Mario (from the Mario vs Donkey Kong series), Kirby)

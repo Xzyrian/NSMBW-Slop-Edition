@@ -1,8 +1,0 @@
-- add yes or no option to update screen
-- automate the version numbering in build_windows.bat so it doesn't have to be typed manually
-- fix fading on opening screens in 16:9 (the fading in the 16:9 area is out of sync with the 4:3 area)
-- remove 4:3 mode
-- add volume control to settings (master volume, as well as individual sfx and music sliders)
-- fix progression on "hold wii remote sideways" screen (currently two "2" presses are required, but only the first makes a sound, maybe the second should make the sound or both? tbd)
-- on exit, disconnect wii remotes before closing the application
-- change the menu structure, press 2 -> select number of players (add online mode button) -> select character/s -> (if online) lobby menu -> select game file / gamemode -> play
